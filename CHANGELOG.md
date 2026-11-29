@@ -8,6 +8,10 @@ All notable changes to seq-triage. Versions follow
 
 ### Added
 
+- `triage_summary.tsv` column `type_code`: `screen_off_not_amplicon` when no
+  contamination screen ran and the reads rule out an amplicon library, so a
+  downstream pipeline can act on it without reading free text. Verdicts, sample
+  types and confidences are unchanged.
 - Control samples (D97): a column-guide role `sample_control` marks extraction
   and PCR blanks and mock communities, from a closed list (`sample`,
   `negative_extraction`, `negative_pcr`, `negative_other`, `positive_mock`,

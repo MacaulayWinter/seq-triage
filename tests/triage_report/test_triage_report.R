@@ -162,7 +162,20 @@ cases <- list(
        expect_type = "amplicon high", expect_flag = "TYPE_CONTRADICTS"),
   list(id = "TYPE_RNA_LIKE",       route = "illumina", start = 0.13, verdict = "PASS", expect_type = "uncertain uncertain"),
   list(id = "TYPE_FEW_READS",      route = "illumina", start = 0.30, probe = 100, verdict = "PASS", expect_type = "uncertain uncertain"),
-  list(id = "TYPE_NO_SCREEN",      route = "illumina", start = 0.01, verdict = "PASS", expect_type = "uncertain uncertain"),
+  list(id = "TYPE_NO_SCREEN",      route = "illumina", start = 0.01, verdict = "PASS", expect_type = "uncertain uncertain",
+       expect_code = "screen_off_not_amplicon"),
+  # D101: type_code only when no screen ran AND the reads rule out an amplicon.
+  list(id = "CODE_META_DECLARED",  route = "illumina", start = 0.01, type = "metagenome", verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_code = "screen_off_not_amplicon"),
+  list(id = "CODE_DNBSEQ",         route = "dnbseq", declared = "dnbseq", start = 0.01, type = "metagenome", verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_code = "screen_off_not_amplicon"),
+  list(id = "CODE_AMPLICON_READS", route = "illumina", start = 0.30, type = "metagenome", verdict = "WARN",
+       expect_type = "amplicon high", expect_flag = "TYPE_CONTRADICTS"),
+  list(id = "CODE_UNSURE_STARTS",  route = "illumina", start = 0.13, type = "metagenome", verdict = "PASS", expect_type = "uncertain uncertain"),
+  list(id = "CODE_FEW_READS",      route = "illumina", start = 0.01, probe = 100, type = "metagenome", verdict = "PASS", expect_type = "uncertain uncertain"),
+  list(id = "CODE_NANOPORE",       route = "ont", type = "metagenome", verdict = "PASS", expect_type = "uncertain uncertain"),
+  list(id = "CODE_BISULFITE",      route = "illumina", start = 0.01, type = "metagenome", flags = "BISULFITE", verdict = "PASS",
+       expect_type = "uncertain uncertain"),
   list(id = "TYPE_ISOLATE_ILM",    route = "illumina", start = 0.01, type = "isolate", screen = TRUE, verdict = "PASS",
        expect_type = "isolate high"),
   list(id = "TYPE_META",           route = "illumina", start = 0.01, type = "metagenome", screen = TRUE, kraken = META,
@@ -359,6 +372,10 @@ res <- do.call(rbind, lapply(cases, function(cs) {
   exp_c <- paste(exp_c, if (is.null(cs$expect_depth)) "" else cs$expect_depth)
   ok <- identical(got_v, cs$verdict) && got_c == exp_c && got_h == isTRUE(cs$hint) &&
         got_t == (if (is.null(cs$expect_type)) "" else cs$expect_type) && got_f == (if (is.null(cs$expect_flag)) "" else cs$expect_flag)
+  # D101: every case's type_code is checked; empty unless the case expects one.
+  got_code <- if (is.na(r$type_code)) "" else r$type_code
+  ok <- ok && got_code == (if (is.null(cs$expect_code)) "" else cs$expect_code)
+  got_f <- paste(got_f, got_code)
   data.frame(case = cs$id, got = paste(got_v, got_c, if (got_h) "+hint" else "", got_t, got_f),
              expected = paste(cs$verdict, exp_c, if (isTRUE(cs$hint)) "+hint" else "", if (is.null(cs$expect_type)) "" else cs$expect_type,
                               if (is.null(cs$expect_flag)) "" else cs$expect_flag),

@@ -451,7 +451,8 @@ TYPE_META_MIN_KBASES <- 5e6     # bases examined for the k-mer check: at least t
                                        # (round 2: metagenomes <= 37%; phages and poorly-known
                                        # isolates split over sister species 72-100%)
 classify_type <- function(s) {
-  out <- function(type, conf, why, amplicon_judged) list(type = type, conf = conf, why = why, amplicon_judged = amplicon_judged)
+  # code: a fixed value other pipelines may act on, so they never read `why`.
+  out <- function(type, conf, why, amplicon_judged, code = "") list(type = type, conf = conf, why = why, amplicon_judged = amplicon_judged, code = code)
   if (!s$route %in% QC_ROUTES) return(out("uncertain", "uncertain", "not assessed: the sample was not sent to QC.", FALSE))
   # D78: library kinds the isolate / metagenome / amplicon question does not fit.
   lib_flags <- if (is.na(s$detection_flags)) character(0) else strsplit(s$detection_flags, ",")[[1]]
@@ -484,7 +485,10 @@ classify_type <- function(s) {
       amp <- "no"; amp_note <- sprintf("%s, as fragmented DNA gives, so not an amplicon library.", sub("^(\\d+)%", "Only \\1%", pct))
     }
   }
-  if (!SCREEN_ON) return(out("uncertain", "uncertain", paste(amp_note, "Isolate or metagenome needs the contamination screen (--kraken2_db)."), amp == "no"))
+  # D101: screen_off_not_amplicon = no screen ran, and the reads rule out an
+  # amplicon library. seq-resistome may then accept a declared metagenome.
+  if (!SCREEN_ON) return(out("uncertain", "uncertain", paste(amp_note, "Isolate or metagenome needs the contamination screen (--kraken2_db)."), amp == "no",
+                             if (amp == "no") "screen_off_not_amplicon" else ""))
   co <- contamination(qc[qc$sample == s$sample, ], s$route, s$declared_target)
   # D76: composition cannot speak for a target the database does not see, or
   # for a human-dominated sample nobody has said is human.
@@ -538,6 +542,7 @@ ty <- lapply(seq_len(nrow(d)), function(i) classify_type(d[i, ]))
 d$detected_type   <- vapply(ty, `[[`, "", "type")
 d$type_confidence <- vapply(ty, `[[`, "", "conf")
 d$type_reason     <- vapply(ty, `[[`, "", "why")
+d$type_code       <- vapply(ty, `[[`, "", "code")
 amp_judged        <- vapply(ty, `[[`, TRUE, "amplicon_judged")
 # A declared amplicon is never contradicted when the reads cannot show
 # whether they are an amplicon (long reads, too few reads): a nanopore 16S
@@ -805,7 +810,7 @@ cols <- c("sample", "verdict", "verdict_reason", "qc_result", "qc_findings", "hi
           "declared_platform", "declared_platform_raw", "detected_platform", "detected_layout",
           "confidence", "route", "routed_by", "n_files", "n_reads", "declared_type",
           "declared_molecule", "declared_library", "n_flags", "flags", "detection_flags", "reasons",
-          "detected_type", "type_confidence", "type_reason", "declared_target")
+          "detected_type", "type_confidence", "type_reason", "declared_target", "type_code")
 write.table(d[, cols], paste0(prefix, "_summary.tsv"), sep = "\t", quote = FALSE, row.names = FALSE, na = "")
 write.table(metrics[, setdiff(names(metrics), "gi")], paste0(prefix, "_metrics.tsv"), sep = "\t", quote = FALSE, row.names = FALSE, na = "")
 write.table(pathogens, paste0(prefix, "_pathogens.tsv"), sep = "\t", quote = FALSE, row.names = FALSE, na = "")
