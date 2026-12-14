@@ -487,7 +487,7 @@ nextflow run MacaulayWinter/seq-triage -profile docker --input samplesheet.csv -
 | File (in `--outdir`) | What it is |
 |---|---|
 | `triage_summary.md` | **Start here.** One line per sample with its verdict, then each sample's reasons, its QC numbers with their limits, and a *How to read these numbers* section explaining every metric shown (N50, Q30 and so on) |
-| `triage_summary.tsv` | The same verdicts and reasons as a table |
+| `triage_summary.tsv` | The same verdicts and reasons as a table. Its `type_code` column is a fixed value for other pipelines: `screen_off_not_amplicon` when no contamination screen ran (no `--kraken2_db`) and the reads rule out an amplicon library, otherwise empty |
 | `triage_metrics.tsv` | One row per sample and metric: value, limits, result and note |
 | `qc_values.tsv` | Every raw number the report judged, traced to the tool and file it came from |
 | `multiqc/` | MultiQC report over all QC tools |
@@ -627,6 +627,10 @@ reorganisation) that broke a rule on real data while synthetic tests passed.
   (no wrong type call at high confidence on unseen data), at a cost: some
   isolates of poorly known organisms are called metagenome at medium
   confidence. Declare `sample_type` when you know it.
+- **Without a Kraken2 database** isolate and metagenome cannot be told apart.
+  seq-resistome accepts a declared metagenome only when the reads rule out an
+  amplicon (short reads; `type_code` `screen_off_not_amplicon`). A later version
+  should accept any declared metagenome, with a warning.
 - **Contamination:** species level only (another strain of the same species
   is invisible); same-genus contamination is under-estimated on short reads;
   estimates depend on the Kraken2 database (see layer D).
