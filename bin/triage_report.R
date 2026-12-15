@@ -631,6 +631,12 @@ for (i in which(override)) {
 # Declared bisulfite keeps its text, type and code exactly as before (D93; its
 # code was already empty, so seq-resistome already leaves it out).
 d$type_code[override] <- "library_not_shotgun"
+# W94: the suite is for microbial data only. A declared human target is still
+# recognised and QC'd, but its type is not judged and recommend.R refuses it.
+human_declared <- !is.na(d$declared_target) & d$declared_target %in% c(HOST_TAXID, HOST_GENUS_TAXID)
+d$type_reason[human_declared] <- sprintf("Declared human (target_taxid %s): no suitable analysis set up: this suite covers microbial data only.", d$declared_target[human_declared])
+d$detected_type[human_declared] <- "uncertain"; d$type_confidence[human_declared] <- "uncertain"
+d$type_code[human_declared] <- "human_not_covered"
 
 
 # 3b'. Genome size and depth of coverage (D80) -------------------------------------

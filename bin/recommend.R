@@ -76,7 +76,13 @@ LIB_AMPLICON <- c("marker_gene", "viral_amplicon")
 flags_of <- function(s) if (has(s$detection_flags)) strsplit(s$detection_flags, ",")[[1]] else character(0)
 # WHAT IT DOES  The one library check, used by decide() AND the analysis menu.
 # RETURNS       NULL (go on), or the sentence that is the whole answer.
+# W94: the suite is for microbial data only. A declared human target (Homo
+# sapiens 9606, or the genus 9605) is refused before anything else is judged.
+HUMAN_TARGETS <- c("9606", "9605")
 library_gate <- function(s) {
+  if ("declared_target" %in% names(s) && s$declared_target %in% HUMAN_TARGETS)
+    return(sprintf("Declared human (target_taxid %s): no suitable analysis set up: this suite covers microbial data only.%s", s$declared_target,
+                   if (!s$verdict %in% "PASS") sprintf(" (Triage verdict: %s.)", s$verdict) else ""))
   l <- s$declared_library
   if (has(l)) {
     if (!l %in% names(lib_analysis))
@@ -178,12 +184,10 @@ decide_ <- function(s, row) {
   dom <- mets$value[mets$sample == s$sample & mets$metric == "dominant_species"]
   vir <- suppressWarnings(as.numeric(sub("%", "", mets$value[mets$sample == s$sample & mets$metric == "viral_fraction"]))) / 100
   bac <- suppressWarnings(as.numeric(sub("%", "", mets$value[mets$sample == s$sample & mets$metric == "bacterial_fraction"]))) / 100
-  # D76: a declared human target goes to sarek, never to a bacterial
-  # assembler; bacass also needs most classified reads to be bacterial when
-  # the screen ran (a yeast isolate is not a job for bacass).
-  human <- has(s$declared_target) && s$declared_target %in% c("9606", "9605")
+  # D76: bacass also needs most classified reads to be bacterial when the
+  # screen ran (a yeast isolate is not a job for bacass).
   gsize <- genome_size_of(s); big <- !is.na(gsize) && gsize > BIG_GENOME
-  bacterial <- !human && !big && (!length(bac) || is.na(bac) || bac >= 0.5)
+  bacterial <- !big && (!length(bac) || is.na(bac) || bac >= 0.5)
   # target: SARS-CoV-2 (by name, every taxonomy version); another virus (by
   # taxonomy: most classified reads under Viruses, D67); or a cellular
   # organism/community. A mumps amplicon must not go to ampliseq, which is
@@ -200,7 +204,7 @@ decide_ <- function(s, row) {
     in_list(platform, r$platform) && r$sample_type == type && in_list(molecule, r$molecule) &&
       (r$target == "any" || (r$target == "sarscov2" && target %in% "sarscov2") ||
        (r$target == "not_sarscov2" && target %in% "other") ||
-       (r$target == "human" && human) || (r$target == "bacterial" && bacterial))
+       (r$target == "bacterial" && bacterial))
   }, TRUE))
   # ampliseq's samplesheet takes one row per sample (its schema says so,
   # whatever its code allows), so several files must be merged first (D75).
@@ -222,9 +226,8 @@ decide_ <- function(s, row) {
   if (length(fits)) {
     # D80: depth of coverage, where the next step depends on it.
     dep <- suppressWarnings(as.numeric(sub("x$", "", mets$value[mets$sample == s$sample & mets$metric == "depth_of_coverage"])))
-    dep_note <- if (!length(dep) || is.na(dep) || !rules$pipeline[fits[1]] %in% c("bacass", "sarek")) NULL
+    dep_note <- if (!length(dep) || is.na(dep) || rules$pipeline[fits[1]] != "bacass") NULL
                 else if (rules$pipeline[fits[1]] == "bacass" && dep < 30) sprintf("depth about %.0fx: below 30x, so the assembly will be fragmented; more data would help", dep)
-                else if (rules$pipeline[fits[1]] == "sarek" && dep < 20) sprintf("depth about %.0fx: below 20x, thin for variant calling", dep)
                 else sprintf("depth about %.0fx", dep)
     bact_note <- if (rules$pipeline[fits[1]] == "bacass" && (!length(bac) || is.na(bac)))
                    "bacterial genome assumed: no contamination-screen result shows bacteria" else NULL
@@ -243,8 +246,6 @@ decide_ <- function(s, row) {
                 reason = paste(c(rnote, if (length(note)) sprintf("(%s)", paste(note, collapse = "; "))), collapse = " ")))
   }
   # Known gaps, said plainly.
-  if (type == "isolate" && human)
-    return(none(sprintf("Human %s on %s: no pipeline set up here for that combination.", molecule, platform)))
   if (type == "isolate" && molecule == "dna" && big)
     return(none(sprintf("Genome size about %.0f Mb is over 20 Mb: not a bacterial genome, and no pipeline for it is set up here.", gsize / 1e6)))
   if (type == "isolate" && molecule == "dna" && !bacterial)
@@ -354,12 +355,8 @@ sheet_row <- function(fmt, r) {
     ampliseq     = data.frame(sample = r$sample, fastq_1 = f1, fastq_2 = blank(f2)),
     viralrecon   = data.frame(sample = r$sample, fastq_1 = f1, fastq_2 = blank(f2)),
     rnaseq       = data.frame(sample = r$sample, fastq_1 = f1, fastq_2 = blank(f2), strandedness = "auto"),
-    # sarek (D76): one row per lane, lanes distinct (its uniqueEntries:
-    # patient + sample + lane); patient = the sample ID.
     scrnaseq     = data.frame(sample = r$sample, fastq_1 = f1, fastq_2 = blank(f2)),
     methylseq    = data.frame(sample = r$sample, fastq_1 = f1, fastq_2 = blank(f2)),
-    sarek        = data.frame(patient = r$sample, sample = r$sample, lane = sprintf("L%d", seq_len(nrow(r$row))),
-                              fastq_1 = f1, fastq_2 = blank(f2)),
     stop("unknown samplesheet format: ", fmt))
 }
 
@@ -483,7 +480,6 @@ kind_of <- function(s) {
   if (t %in% c("single_cell", "methylation")) return(t)
   mol <- if (has(s$declared_molecule)) s$declared_molecule else if ("U_BASES" %in% fl) "rna" else "dna"
   if (is.na(t)) return(NA_character_)
-  if (t == "isolate" && "declared_target" %in% names(s) && s$declared_target %in% c("9606", "9605")) return(if (mol == "rna") "rna_isolate" else "human")
   if (mol == "rna") return(if (t == "metagenome") "metatranscriptome" else if (t == "isolate") "rna_isolate" else "amplicon")
   t
 }
@@ -547,10 +543,6 @@ menu_for <- function(s) {
                                 else if (has(why_not)) sprintf("Not in the pathogensurveillance samplesheet: %s.", why_not) else "")))
             })
     },
-    human = rbind(
-      row_(id, "Germline variant calling", if (is.na(depth)) "possible" else if (depth >= 20) "ready" else if (depth >= 10) "possible" else "not now", "nf-core/sarek 3.10.0",
-           if (is.na(depth)) "Depth unknown." else sprintf("Depth about %.1fx (20x or more is the usual minimum for germline calls).", depth)),
-      row_(id, "Somatic variant calling", "not now", "nf-core/sarek 3.10.0", "Needs a matched normal sample, which the reads cannot show; declare tumour/normal in sarek's samplesheet.")),
     metagenome = rbind(
       row_(id, "Taxonomic profiling", if (platform == "element") "not now" else "ready", "nf-core/taxprofiler 2.0.1",
            if (platform == "element") "taxprofiler does not list Element as a platform." else "Read-based profiles (Kraken2, MetaPhlAn and others)."),

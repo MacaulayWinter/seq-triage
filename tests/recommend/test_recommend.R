@@ -43,8 +43,8 @@ LANES_ISOLATE | PASS      | detected  | illumina | isolate    | isolate    | hig
 LANES_META    | WARN      | detected  | illumina | metagenome | metagenome | high      | dna      |                  | Bacteroides uniformis (20.0%)                          |     | nf-core/taxprofiler
 LANES_16S     | PASS      | detected  | illumina | amplicon   | amplicon   | high      | dna      |                  | Escherichia coli / Shigella (30.0%)                    |     | none
 DIR_ONT       | WARN      | detected  | ont      | isolate    | isolate    | medium    | dna      |                  | Escherichia coli (99.0%)                               |     | none
-HUMAN_WGS     | PASS      | detected  | illumina | isolate    | isolate    | high      | dna      |                  | Homo sapiens (99.0%)                                   |     | nf-core/sarek
-LANES_HUMAN   | PASS      | detected  | illumina | isolate    | isolate    | high      | dna      |                  | Homo sapiens (99.0%)                                   |     | nf-core/sarek
+HUMAN_WGS     | PASS      | detected  | illumina | isolate    | isolate    | high      | dna      |                  | Homo sapiens (99.0%)                                   |     | none
+LANES_HUMAN   | PASS      | detected  | illumina | isolate    | isolate    | high      | dna      |                  | Homo sapiens (99.0%)                                   |     | none
 YEAST_ISOLATE | WARN      | detected  | illumina | isolate    | uncertain  | uncertain | dna      |                  | Escherichia coli (60.0%)                               |     | none
 SC_10X        | PASS      | detected  | illumina |            | uncertain  | uncertain |          | BARCODE_READ     |                                                        |     | nf-core/scrnaseq
 METHYL_WGBS   | PASS      | detected  | illumina |            | uncertain  | uncertain | dna      | BISULFITE        |                                                        |     | nf-core/methylseq
@@ -143,14 +143,9 @@ res <- rbind(res, data.frame(case = "LANES_TAXPROFILER_RUNS", got = paste(tp$run
                              expected = "LANES_META_1,LANES_META_2"))
 am <- read.csv(file.path(out, "ampliseq", "samplesheet.csv"), colClasses = "character")
 res <- rbind(res, data.frame(case = "LANES_NOT_IN_AMPLISEQ", got = as.character(sum(am$sample == "LANES_16S")), expected = "0"))
-# D76: sarek gets one row per lane, lanes distinct (its uniqueEntries).
-sk <- read.csv(file.path(out, "sarek", "samplesheet.csv"), colClasses = "character")
-res <- rbind(res, data.frame(case = "SAREK_LANES", got = paste(sk$lane[sk$sample == "LANES_HUMAN"], collapse = ","), expected = "L1,L2"))
-res <- rbind(res, data.frame(case = "SAREK_UNIQUE_ENTRIES", got = as.character(!anyDuplicated(sk[, c("patient", "sample", "lane")])), expected = "TRUE"))
 for (k in list(c("scrnaseq", "fasta"), c("scrnaseq", "gtf"), c("methylseq", "fasta")))
   res <- rbind(res, data.frame(case = sprintf("FILL_IN_%s_%s", k[1], k[2]), got = if (fill(k[1], k[2])) "FILL_IN" else "set", expected = "FILL_IN"))
 res <- rbind(res, data.frame(case = "SC_10X_ASSUMES_RNA", got = as.character(grepl("RNA assumed", rec$reason[rec$sample == "SC_10X"])), expected = "TRUE"))
-res <- rbind(res, data.frame(case = "FILL_IN_sarek_tools", got = if (fill("sarek", "tools")) "FILL_IN" else "set", expected = "FILL_IN"))
 res <- rbind(res, data.frame(case = "DEPTH_THIN_NOTE", got = as.character(grepl("about 8x: below 30x", rec$reason[rec$sample == "ILM_ISOLATE"])), expected = "TRUE"))
 res <- rbind(res, data.frame(case = "DEPTH_OK_NOTE", got = as.character(grepl("depth about 64x", rec$reason[rec$sample == "DNB_ISOLATE"]) && !grepl("below", rec$reason[rec$sample == "DNB_ISOLATE"])), expected = "TRUE"))
 # D82: the analysis menu.
@@ -163,8 +158,7 @@ for (k in list(c("ILM_ISOLATE", "Genome assembly and annotation", "not now"),   
                c("DNB_ISOLATE", "Plasmids and mobile genetic elements", "possible"),        # short reads: hybrid advised
                c("DNB_ISOLATE", "Comparative genomics (pangenome, core-genome phylogeny)", "ready"),  # several E. coli
                c("YEAST_ISOLATE", "Genome assembly and annotation", "not now"),             # not bacterial
-               c("HUMAN_WGS", "Germline variant calling", "possible"),
-               c("HUMAN_WGS", "Somatic variant calling", "not now"),
+               c("HUMAN_WGS", "any", "not now"),
                c("ILM_META", "Taxonomic profiling", "ready"),
                c("ELEMENT_META", "Taxonomic profiling", "not now"),
                c("ILM_RNA", "Differential expression", "not now"),                          # replicates unseen

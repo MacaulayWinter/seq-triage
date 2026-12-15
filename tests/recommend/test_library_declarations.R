@@ -72,6 +72,18 @@ for (v in c("ATAC", "BLANK")) {
   case(paste0("W4_PLATE_SC_", v), library = if (v == "ATAC") "single_cell_other" else "", molecule = "rna", dominant = "Mus musculus (95.0%)", depth = "", bac = "0.10%")
   case(paste0("W5_BACT_ATAC_", v), library = lib)
 }
+# --- 9. human data is out of scope (W94): every library x molecule, both target taxids ------
+ALL_LIB <- c("", "shotgun", "marker_gene", "viral_amplicon", "single_cell_rna", "bisulfite", REFUSED)
+hid <- character(0)
+for (l in ALL_LIB) for (m in c("", "dna", "rna")) {
+  id <- sprintf("HU_%s_%s", if (nzchar(l)) l else "blank", if (nzchar(m)) m else "blank")
+  case(id, library = l, molecule = m, target = "9606", dominant = HUMAN, depth = "30.0x", bac = "0.10%"); hid <- c(hid, id)
+}
+case("HU_GENUS", target = "9605", dominant = HUMAN, depth = "30.0x", bac = "0.10%"); hid <- c(hid, "HU_GENUS")
+case("HU_FAILED", verdict = "FAIL", target = "9606", dominant = HUMAN, bac = "0.10%"); hid <- c(hid, "HU_FAILED")
+case("HU_META", target = "9606", decl_type = "metagenome", det_type = "metagenome", dominant = HUMAN, bac = "0.10%", depth = ""); hid <- c(hid, "HU_META")
+case("HU_HYB_SHORT", target = "9606", group = "GHU", dominant = HUMAN, bac = "0.10%"); case("HU_HYB_LONG", target = "9606", group = "GHU", platform = "ont", conf = "medium", dominant = HUMAN, bac = "0.10%")
+hid <- c(hid, "HU_HYB_SHORT", "HU_HYB_LONG")
 case("W2_HUMAN_EXOME_EXOME", library = "exome", target = "9606", dominant = HUMAN, depth = "3.0x", bac = "0.10%")
 case("W2_HUMAN_EXOME_BLANK", library = "", target = "9606", dominant = HUMAN, depth = "3.0x", bac = "0.10%")
 case("W6_BACT_RNA_BLANKMOL", library = "shotgun", molecule = "", dominant = "Pseudomonas aeruginosa (98.0%)", depth = "")   # RNA-seq, molecule not declared
@@ -197,18 +209,17 @@ chk("V_SCRNA_blank_molecule_unaffected", stat("V_SCRNA", "Single-cell expression
 chk("V_BISULFITE_blank_molecule_unaffected", stat("V_BISULFITE", "DNA methylation calling"), "ready")
 
 # 5. wrong routes: declared refused; blank never ready with the assumption stated
-for (k in list(c("W1_HUMAN_ATAC", "ATAC"), c("W3_PANEL", "ATAC"), c("W4_PLATE_SC", "ATAC"), c("W5_BACT_ATAC", "ATAC"))) {
+for (k in list(c("W3_PANEL", "ATAC"), c("W4_PLATE_SC", "ATAC"), c("W5_BACT_ATAC", "ATAC"))) {
   d <- paste0(k[1], "_ATAC"); b <- paste0(k[1], "_BLANK")
   chk(paste0(d, "_refused"), pl(d), "none")
   chk(paste0(b, "_never_ready"), any(sts(b) == "ready"), FALSE)
   chk(paste0(b, "_assumption_stated"), all(grepl(ASSUME_LIB, menu$reason[menu$sample == b], fixed = TRUE)), TRUE)
 }
-chk("W1_HUMAN_ATAC_BLANK_sarek_germline_possible", c(pl("W1_HUMAN_ATAC_BLANK"), stat("W1_HUMAN_ATAC_BLANK", "Germline variant calling")), c("nf-core/sarek", "possible"))
 chk("W2_HUMAN_EXOME_declared_refused", pl("W2_HUMAN_EXOME_EXOME"), "none")
 chk("W2_HUMAN_EXOME_blank_never_ready", any(sts("W2_HUMAN_EXOME_BLANK") == "ready"), FALSE)
 for (id in c("W6_BACT_RNA_BLANKMOL", "W7_COMM_RNA_BLANKMOL", "W8_HUMAN_RNA_BLANKMOL")) {
   chk(paste0(id, "_never_ready"), any(sts(id) == "ready"), FALSE)
-  chk(paste0(id, "_DNA_assumed_said"), all(grepl("DNA assumed", menu$reason[menu$sample == id])), TRUE)
+  if (id != "W8_HUMAN_RNA_BLANKMOL") chk(paste0(id, "_DNA_assumed_said"), all(grepl("DNA assumed", menu$reason[menu$sample == id])), TRUE)
 }
 chk("W9_DIRECT_RNA_not_bacass", pl("W9_DIRECT_RNA_U") != "nf-core/bacass", TRUE)
 chk("W9_DIRECT_RNA_says_U", grepl("written with U", why("W9_DIRECT_RNA_U")) && grepl("RNA", why("W9_DIRECT_RNA_U")), TRUE)
@@ -247,6 +258,18 @@ chk("SAME_CHECK_BOTH_PLACES_samples", sort(gated_rec), sort(gated_menu))
 chk("SAME_CHECK_BOTH_PLACES_text_identical", all(vapply(gated_rec, function(i) identical(why(i), menu$reason[menu$sample == i]), TRUE)), TRUE)
 chk("EVERY_SAMPLE_HAS_A_MENU_AND_A_REASON", all(ids %in% menu$sample) && all(nzchar(rec$reason)), TRUE)
 
+# 9. human refusal
+REFUSAL <- "no suitable analysis set up: this suite covers microbial data only"
+hm <- menu[menu$sample %in% hid, ]
+chk("HUMAN_no_pipeline_ever", paste(hid[vapply(hid, pl, "") != "none"], collapse = ","), "")
+chk("HUMAN_every_reason_is_the_refusal", paste(hid[!vapply(hid, function(i) grepl(REFUSAL, why(i), fixed = TRUE), TRUE)], collapse = ","), "")
+chk("HUMAN_menu_one_line_each", nrow(hm), length(hid))
+chk("HUMAN_menu_any_not_now_no_pipeline", all(hm$analysis == "any" & hm$status == "not now" & !nzchar(ifelse(is.na(hm$pipeline), "", hm$pipeline)) & grepl(REFUSAL, hm$reason, fixed = TRUE)), TRUE)
+chk("HUMAN_no_variant_calling_row_anywhere", any(grepl("variant calling", menu$analysis, ignore.case = TRUE)), FALSE)
+chk("HUMAN_no_sarek_anywhere", any(grepl("sarek", c(rec$pipeline, menu$pipeline, list.files(out, recursive = TRUE)))), FALSE)
+chk("HUMAN_failed_verdict_also_said", grepl("Triage verdict: FAIL", why("HU_FAILED")), TRUE)
+tsv <- read.delim("assets/downstream_pipelines.tsv", colClasses = "character")
+chk("RULES_no_sarek_no_human_target", any(tsv$pipeline == "sarek" | tsv$target == "human"), FALSE)
 # 8. second-opinion fixes
 chk("F1_MARKER_SCREEN_OFF_pipeline_and_menu", c(pl("F1_MARKER_SCREEN_OFF"), stat("F1_MARKER_SCREEN_OFF", "Marker-gene analysis (ASVs, taxonomy)")), c("nf-core/ampliseq", "ready"))
 chk("F1_MARKER_SC2_ampliseq_not_viralrecon", pl("F1_MARKER_SC2"), "nf-core/ampliseq")
@@ -258,7 +281,7 @@ chk("F2_SCRNA_BISULFITE_contradiction", c(pl("F2_SCRNA_BISULFITE"), grepl("bisul
 # for EVERY sample with a pipeline, the menu offers that pipeline's analysis (one kind function)
 PIPE_MENU <- c("nf-core/bacass" = ASM, "nf-core/ampliseq" = "Marker-gene analysis (ASVs, taxonomy)", "nf-core/viralrecon" = "Viral consensus, variants and lineage",
                "nf-core/scrnaseq" = "Single-cell expression (cell barcodes, UMI counts)", "nf-core/methylseq" = "DNA methylation calling",
-               "nf-core/taxprofiler" = "Taxonomic profiling", "nf-core/sarek" = "Germline variant calling", "nf-core/rnaseq" = "Expression quantification")
+               "nf-core/taxprofiler" = "Taxonomic profiling", "nf-core/rnaseq" = "Expression quantification")
 disagree <- rec$sample[rec$pipeline %in% names(PIPE_MENU) & !vapply(seq_len(nrow(rec)), function(i) rec$pipeline[i] %in% names(PIPE_MENU) &&
               any(menu$sample == rec$sample[i] & menu$analysis == PIPE_MENU[[rec$pipeline[i]]]), TRUE)]
 chk("PIPELINE_AND_MENU_AGREE_FOR_EVERY_SAMPLE", paste(disagree, collapse = ","), "")
@@ -273,7 +296,6 @@ chk("F3_HYB_LONG_keeps_run_wide_note", grepl("declared for the whole run", hr("F
 rd <- function(d) paste(readLines(file.path(out, d, "README.md")), collapse = "\n")
 chk("README_bacass_hybrid_says_all_assumptions", grepl("DNA assumed", rd("bacass_hybrid")) && grepl("bacterial genome assumed", rd("bacass_hybrid")) && grepl(ASSUME_LIB, rd("bacass_hybrid"), fixed = TRUE), TRUE)
 chk("README_bacass_short_says_DNA_and_bacterial_assumed", grepl("DNA assumed", rd("bacass_short")) && grepl("bacterial genome assumed", rd("bacass_short")), TRUE)
-chk("README_sarek_says_DNA_assumed", grepl("DNA assumed", rd("sarek")), TRUE)
 chk("README_pathogensurveillance_says_library_assumption", grepl(ASSUME_LIB, rd("pathogensurveillance"), fixed = TRUE), TRUE)
 chk("F4_SCRNA_NO_BARCODE_pipeline", pl("F4_SCRNA_NO_BARCODE"), "nf-core/scrnaseq")
 chk("F4_SCRNA_NO_BARCODE_not_told_recognised", grepl("detected from the reads|recognised", why("F4_SCRNA_NO_BARCODE")), FALSE)

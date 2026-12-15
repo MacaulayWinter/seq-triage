@@ -32,7 +32,12 @@ sample (lanes, a nanopore barcode folder). **Platforms QC'd:** Illumina,
 MGI/DNBSEQ, Element, Oxford Nanopore and PacBio HiFi; other platforms are
 named and left UNCERTAIN rather than guessed. **Libraries recognised from
 the reads:** isolate, metagenome, amplicon, 10x single-cell, bisulfite /
-EM-seq; human and other targets via `target_taxid`.
+EM-seq; a declared target organism via `target_taxid`.
+
+**Scope: microbial data only.** A declared human sample (`target_taxid` 9606 or
+9605) is recognised, QC'd and reported, then refused: no pipeline and no
+analysis is suggested. Human reads found as contamination in a microbial sample
+are still measured (`host_fraction`).
 
 ## Why
 
@@ -323,7 +328,7 @@ screen and the sample type judge the whole sample.
 | `fastq_dir` | instead of FASTQ files | A folder of one sample's FASTQ files (every `.fastq`/`.fq` in it, plain or compressed), each a file of single-end or long reads: for example a nanopore `fastq_pass/barcode03`. A local or cluster path (a web address cannot be listed as a folder). |
 | `platform` | no | `illumina`, `dnbseq` (also `mgi`, `bgiseq`), `element` (also `aviti`), `ont` or `pacbio`. Leave blank to have it detected. MGI/DNBSEQ and Element get the same short-read QC as Illumina; PacBio is QC'd only when the reads are HiFi. |
 | `sample_type` | no | `isolate`, `metagenome`, `amplicon` or `unknown`. Amplicon samples are not judged on read N50 or duplication, which amplicon libraries fail by design. |
-| `target_taxid` | no | The NCBI taxonomy ID of the organism the sample is meant to be: `9606` human, `4932` *S. cerevisiae*, `10090` mouse, `562` *E. coli*. A number, not a name, because names change between database versions. With the contamination screen on, it sets what counts as off-target (anything that is not the target), reports `target_fraction`, and flags a target that is not the most common species (`TARGET_NOT_DOMINANT`, at most WARN) or that no read was classified to (`TARGET_NOT_SEEN`: contamination cannot be judged, at most WARN; Standard-8 holds no eukaryote but human, so use e.g. PlusPF for fungi). With `9606`, human reads are the sample, not contamination. With no target declared, a sample whose classified reads are at least half human is UNCERTAIN (`HOST_DOMINANT`): a human sample, or one swamped by human DNA, which only you can say. |
+| `target_taxid` | no | The NCBI taxonomy ID of the organism the sample is meant to be: `9606` human, `4932` *S. cerevisiae*, `10090` mouse, `562` *E. coli*. A number, not a name, because names change between database versions. With the contamination screen on, it sets what counts as off-target (anything that is not the target), reports `target_fraction`, and flags a target that is not the most common species (`TARGET_NOT_DOMINANT`, at most WARN) or that no read was classified to (`TARGET_NOT_SEEN`: contamination cannot be judged, at most WARN; Standard-8 holds no eukaryote but human, so use e.g. PlusPF for fungi). `9606` (or the genus, `9605`) declares a human sample: it is QC'd and its human reads are not counted as contamination, but its sample type is not judged (`type_code = human_not_covered`) and **no pipeline or analysis is suggested**, because this suite covers microbial data only. With no target declared, a sample whose classified reads are at least half human is UNCERTAIN (`HOST_DOMINANT`): a human sample, or one swamped by human DNA, which only you can say. |
 | `genome_size` | no | Expected genome size in bases (`5200000`, `5.2m`, `3g`), for the depth-of-coverage estimate. Without it, the NCBI expected size of the declared `target_taxid`, or of the most common species, is used (`assets/species_genome_size.tsv`, NCBI `species_genome_size.txt`). Depth is information only, reported for one organism's DNA; it feeds the next-pipeline advice (under 30x: an assembly will be fragmented). |
 | `group` | no | Samples of one isolate or biological sample sequenced separately share a group: short and long reads of one isolate (the advice becomes one nf-core/bacass **hybrid** assembly, which closes plasmids), or the RNA and DNA of one metagenome (activity vs abundance becomes ready). Each sample is still QC'd on its own. |
 | `molecule` | no | `dna` or `rna`. Use `rna` for RNA-seq, metatranscriptomes and direct RNA, even though Illumina RNA reads are cDNA. RNA samples are not judged on duplication, and FastQC's base-content and overrepresented-sequence modules are marked as known false alarms. RNA mostly cannot be detected from the reads, so it must be declared; direct-RNA reads written with U are flagged if `molecule` says `dna`. |
@@ -504,7 +509,7 @@ nextflow run MacaulayWinter/seq-triage -profile docker --input samplesheet.csv -
 | `fastp/`, `fastqc/`, `nanoplot/` | Each tool's own reports (no reads are ever copied here) |
 | `integrity/` | Whether each file was readable and well-formed FASTQ. A damaged file gets a FAIL row saying exactly what is wrong, and the other samples still finish |
 | `metadata/` | `metadata_screen.tsv` (samplesheet checks), and for your study's variables: `study_metadata.tsv` (one row per sample), `metadata_check.md` / `.tsv` (the design as read and every finding), and `column_guide_draft.csv` (every column, to fill in) |
-| `recommendations/analyses.md` | **What can be done with each sample** (D82): every analysis the data supports (assembly, typing, AMR, plasmids, comparative genomics, profiling, binning, resistome, expression, single-cell, methylation, variant calling), each marked ready, possible (with the caveat) or not now (with what is missing: depth, reads, replicates, more samples, a declaration), and the nf-core pipeline where one exists. Also as `analyses.tsv`. |
+| `recommendations/analyses.md` | **What can be done with each sample** (D82): every analysis the data supports (assembly, typing, AMR, plasmids, comparative genomics, profiling, binning, resistome, expression, single-cell, methylation), each marked ready, possible (with the caveat) or not now (with what is missing: depth, reads, replicates, more samples, a declaration), and the nf-core pipeline where one exists. Also as `analyses.tsv`. |
 | `detection/` | The platform evidence for each sample |
 | `recommendations/` | The next nf-core pipeline for each ready sample (`recommendations.tsv`: a pipeline and pinned version, or the reason there is none), and one folder per rule (e.g. `bacass_short/`) with a `samplesheet.csv` in that pipeline's own format, a `params.yaml` and a `README.md` with the command. For the batch as a whole, `pathogensurveillance/` holds one nf-core/pathogensurveillance samplesheet of every isolate ready for assembly (species ID, reference choice and phylogeny across the batch). The pipelines take gzipped FASTQ, so samples given in another format get the reason instead of a samplesheet. Values only you know (primers, databases, reference) are never guessed: the pipeline will not run until you add them |
 | `pipeline_info/` | Software versions actually used, run timeline, resource report, workflow diagram (`pipeline_dag.html`) |
@@ -648,8 +653,11 @@ reorganisation) that broke a rule on real data while synthetic tests passed.
   written for a `fastq_dir` folder, for nf-core/ampliseq with several files
   per sample, or for interleaved or FASTA reads (the advice says what to do
   first).
-- **Sample kinds:** human and other eukaryotic samples need `target_taxid`
-  (D76); a eukaryote missing from the Kraken2 database cannot be checked for
+- **Sample kinds:** this suite covers microbial data only. A declared human
+  sample is refused. A human sample is recognised only when `target_taxid` says
+  so, or when the contamination screen finds it mostly human (UNCERTAIN); with
+  the screen off and nothing declared it is not recognised, and may be offered a
+  microbial pipeline. Eukaryotes need `target_taxid` (D76); a eukaryote missing from the Kraken2 database cannot be checked for
   contamination. Plate-based single-cell (Smart-seq), Hi-C and ChIP/ATAC
   libraries are not recognised; RRBS and EM-seq cannot be told from WGBS.
   Long-read amplicons cannot be recognised from the reads.
@@ -703,7 +711,7 @@ failure and how it was fixed.
 - [x] QC for MGI/DNBSEQ, Element and PacBio HiFi (D64, D69)
 - [x] Library structure from the reads: index, 10x single-cell, bisulfite, interleaved (D78)
 - [x] Isolate / metagenome / amplicon from the reads, validated in layer E rounds 1-3 (D65-D74, D84)
-- [x] Contamination screen, validated as layer D (D41); human and other targets (D76)
+- [x] Contamination screen, validated as layer D (D41); human and other targets (D76; analysis of human samples since removed)
 - [x] rRNA share of RNA samples (D81); genome size and depth of coverage (D80)
 - [x] Next nf-core pipeline with a ready-to-fill samplesheet (D66), and the analysis menu (D82)
 - [x] Linked samples: hybrid assembly, RNA/DNA pairs (D83)

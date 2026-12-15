@@ -208,7 +208,12 @@ cases <- list(
   # D76: the target organism. Human declared as the target: host_fraction not
   # judged, and the sample is one organism.
   list(id = "HUMAN_DECLARED",      route = "illumina", start = 0.01, type = "isolate", target = "9606", screen = TRUE, kraken = HUMAN,
-       verdict = "PASS", check = c(host_fraction = "exempt", target_fraction = "info"), expect_type = "isolate high"),
+       verdict = "PASS", check = c(host_fraction = "exempt", target_fraction = "info"), expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
+  # W94: human data is out of scope: the type is not judged, whatever else is declared, and the code says why.
+  list(id = "HUMAN_GENUS_NOSCREEN", route = "illumina", start = 0.01, target = "9605", verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
+  list(id = "HUMAN_DECLARED_ATAC", route = "illumina", start = 0.01, type = "metagenome", library = "atac", target = "9606", verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
   # Human-dominated, nothing declared: human sample or swamped isolate? UNCERTAIN.
   list(id = "HUMAN_UNDECLARED",    route = "illumina", start = 0.01, screen = TRUE, kraken = HUMAN,
        verdict = "UNCERTAIN", check = c(host_fraction = "exempt"), expect_type = "uncertain uncertain", expect_flag = "HOST_DOMINANT"),
@@ -489,8 +494,8 @@ old_src <- if (nzchar(Sys.getenv("OLD_REPORT")) && file.exists(Sys.getenv("OLD_R
            error = function(e) character(0))
 if (length(old_src) > 100 && is.null(attr(old_src, "status"))) {
   old_script <- file.path(tmp, "triage_report_old.R"); writeLines(old_src, old_script)
-  unchanged <- vapply(cases, function(cs) !startsWith(cs$id, "LIB_") || cs$id %in%
-                        c("LIB_SHOTGUN_META", "LIB_BISULFITE_DECLARED", "LIB_RUNWIDE", "LIB_ROW", "LIB_SHOTGUN_AMPLICON_RNA"), TRUE)
+  unchanged <- vapply(cases, function(cs) !isTRUE(cs$target %in% c("9606", "9605")) && (!startsWith(cs$id, "LIB_") || cs$id %in%
+                        c("LIB_SHOTGUN_META", "LIB_BISULFITE_DECLARED", "LIB_RUNWIDE", "LIB_ROW", "LIB_SHOTGUN_AMPLICON_RNA")), TRUE)
   ids <- vapply(cases[unchanged], `[[`, "", "id")
   old_s <- old_m <- NULL
   for (d in run_dirs) {
