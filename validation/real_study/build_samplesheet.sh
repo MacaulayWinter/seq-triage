@@ -28,6 +28,9 @@
 #             --out DIR [--reads-dir DIR] [--max-samples N] [--seed S]
 #             [--min-pairs N] [--sample-type metagenome|none] [--url-prefix https://]
 #   --reads-dir    where fetch_reads.sh will put the reads (default OUT/reads)
+#   --select       seeded (default) or first: 'first' takes the samples with the
+#                  lowest run accessions, after --min-pairs (a rule you can state
+#                  before the run)
 #   --min-pairs    drop runs with fewer read pairs than this (default 0: keep
 #                  thin samples, so triage's left-out decisions get exercised)
 #   --sample-type  declare this sample_type for every sample (default
@@ -36,7 +39,7 @@
 #*******************************************************************************
 set -euo pipefail
 
-accession=""; table=""; out=""; reads_dir=""; max_samples=0; seed=1; min_pairs=0
+accession=""; table=""; out=""; reads_dir=""; max_samples=0; seed=1; min_pairs=0; select=seeded
 sample_type=metagenome; prefix="https://"
 die() { echo "build_samplesheet.sh: $*" >&2; exit 1; }
 while [ $# -gt 0 ]; do
@@ -47,6 +50,7 @@ while [ $# -gt 0 ]; do
         --reads-dir)   reads_dir=${2:?}; shift 2 ;;
         --max-samples) max_samples=${2:?}; shift 2 ;;
         --seed)        seed=${2:?}; shift 2 ;;
+        --select)      select=${2:?}; shift 2 ;;
         --min-pairs)   min_pairs=${2:?}; shift 2 ;;
         --sample-type) sample_type=${2:?}; shift 2 ;;
         --url-prefix)  prefix=${2:?}; shift 2 ;;
@@ -59,6 +63,7 @@ done
 { [ -z "$accession" ] || [ -z "$table" ]; } || die "give --accession or --ena-table, not both"
 case $max_samples in ''|*[!0-9]*) die "--max-samples must be a whole number" ;; esac
 case $min_pairs   in ''|*[!0-9]*) die "--min-pairs must be a whole number" ;; esac
+case $select in seeded|first) ;; *) die "--select must be seeded or first" ;; esac
 case $sample_type in metagenome|none) ;; *) die "--sample-type must be metagenome or none" ;; esac
 if [ -n "$accession" ]; then
     [[ $accession =~ ^(PRJ(EB|NA|DB)[0-9]+|[EDS]RP[0-9]+)$ ]] || die "'$accession' is not a project or study accession (PRJEB..., PRJNA..., PRJDB..., ERP...)"
@@ -124,9 +129,14 @@ n_kept=$(wc -l < "$kept" | tr -d ' ')
 
 # ---- 2. choose samples (seeded, reproducible) ---------------------------------
 chosen="$out/.chosen.txt"
-cut -f1 "$kept" | sort -u | while read -r s; do
-    printf '%s %s\n' "$(printf '%s:%s' "$seed" "$s" | cksum | cut -d' ' -f1)" "$s"
-done | sort -n -k1,1 -k2,2 > "$out/.ranked.txt"
+if [ "$select" = first ]; then
+    # rule written down before any run: samples in order of their lowest run accession
+    sort -t$'\t' -k2,2 "$kept" | awk -F'\t' '!seen[$1]++ {print NR, $1}' > "$out/.ranked.txt"
+else
+    cut -f1 "$kept" | sort -u | while read -r s; do
+        printf '%s %s\n' "$(printf '%s:%s' "$seed" "$s" | cksum | cut -d' ' -f1)" "$s"
+    done | sort -n -k1,1 -k2,2 > "$out/.ranked.txt"
+fi
 n_samples_all=$(wc -l < "$out/.ranked.txt" | tr -d ' ')
 if [ "$max_samples" -gt 0 ] && [ "$max_samples" -lt "$n_samples_all" ]; then
     head -n "$max_samples" "$out/.ranked.txt" | cut -d' ' -f2 | sort > "$chosen"
@@ -160,7 +170,7 @@ pairs_total=${sum%%$'\t'*}; rest=${sum#*$'\t'}; gb=${rest%%$'\t'*}; low=${rest#*
     echo "runs in the table: $total_rows"
     echo "runs passing the filters (Illumina, paired, WGS, METAGENOMIC): $n_kept"
     echo "samples among them: $n_samples_all"
-    echo "samples written (--max-samples ${max_samples}, --seed $seed): $n_out_samples"
+    echo "samples written (--max-samples ${max_samples}, --select $select, --seed $seed): $n_out_samples"
     echo "runs written: $n_out_runs"
     echo "read pairs in the samplesheet: $pairs_total (runs under 2 million pairs: $low)"
     echo "FASTQ download size: $gb GB"

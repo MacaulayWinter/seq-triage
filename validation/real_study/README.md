@@ -50,9 +50,11 @@ mkdir -p $SD
 
 **1. YES (one small table from ENA). Build the sheet, no reads.**
 ```bash
-bash $RS/build_samplesheet.sh --accession $STUDY --out $SD --reads-dir $SD/reads --max-samples 60 --seed 1
+bash $RS/build_samplesheet.sh --accession $STUDY --out $SD --reads-dir $SD/reads --min-pairs 1000000 --select first --max-samples 60
 cat $SD/selection_log.txt
 ```
+The selection rule, fixed before the run: samples in order of their lowest run accession, after dropping runs under 1 million read pairs, first 60. (For PRJEB44119 on 2026-12-15 that is ERR5664927 to ERR5664986, 60 runs, about 47 GB; the one sample with two runs is not among them.)
+
 Read `selection_log.txt`: runs kept, runs dropped and why, read pairs, **FASTQ size in GB**.
 `--sample-type none` leaves the type undeclared so the reads alone must decide (a harder test;
 the default declares `metagenome`, as a user who knows their study would). `--min-pairs 1000000`

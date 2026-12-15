@@ -60,6 +60,11 @@ sed 's/$/\r/' "$MOCK" > "$tmp/crlf.tsv"; b7="$tmp/b7"
 bash "$S/build_samplesheet.sh" --ena-table "$tmp/crlf.tsv" --out "$b7" --reads-dir /reads >/dev/null 2>&1
 eq "B21 CRLF table gives the same sheet" "$(cat "$b7/samplesheet.csv")" "$(cat "$here/expected_samplesheet.csv")"
 
+b8="$tmp/b8"; bash "$S/build_samplesheet.sh" --ena-table "$MOCK" --out "$b8" --reads-dir /reads --min-pairs 1000000 --select first --max-samples 3 >/dev/null 2>&1
+eq "B29 --select first: lowest run accessions" "$(tail -n +2 "$b8/samplesheet.csv" | cut -d, -f1 | sort -u | tr '\n' ' ')" "SAMEA0001 SAMEA0002 SAMEA0003 "
+eq "B30 SAMEA0003 keeps both runs (1.5 M pairs passes 1 M)" "$(grep -c '^SAMEA0003,' "$b8/samplesheet.csv")" 2
+fails "B31 bad --select" bash "$S/build_samplesheet.sh" --ena-table "$MOCK" --out "$tmp/x" --select random
+
 # stops
 fails "B22 bad accession" bash "$S/build_samplesheet.sh" --accession 'PRJEB1; rm -rf x' --out "$tmp/x"
 has "B22b names the problem" "$(cat "$tmp/o.txt")" "not a project or study accession"
