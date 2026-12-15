@@ -216,7 +216,22 @@ cases <- list(
        expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
   # Human-dominated, nothing declared: human sample or swamped isolate? UNCERTAIN.
   list(id = "HUMAN_UNDECLARED",    route = "illumina", start = 0.01, screen = TRUE, kraken = HUMAN,
-       verdict = "UNCERTAIN", check = c(host_fraction = "exempt"), expect_type = "uncertain uncertain", expect_flag = "HOST_DOMINANT"),
+       verdict = "UNCERTAIN", check = c(host_fraction = "exempt"), expect_type = "uncertain uncertain", expect_flag = "HOST_DOMINANT", expect_code = "human_not_covered"),
+  # W94: found mostly human by Kraken2, whatever the library or molecule.
+  list(id = "MH_DNA", route = "illumina", start = 0.01, type = "isolate", molecule = "dna", screen = TRUE, kraken = HUMAN,
+       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_code = "human_not_covered", expect_flag = "HOST_DOMINANT"),
+  list(id = "MH_RNA", route = "illumina", start = 0.01, molecule = "rna", screen = TRUE, kraken = HUMAN,
+       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_code = "human_not_covered", expect_flag = "HOST_DOMINANT"),
+  list(id = "MH_SINGLE_CELL", route = "illumina", start = 0.01, library = "single_cell_rna", flags = "BARCODE_READ", screen = TRUE, kraken = HUMAN,
+       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_code = "human_not_covered", expect_flag = "HOST_DOMINANT"),
+  list(id = "MH_METHYL_DECLARED", route = "illumina", start = 0.01, library = "bisulfite", screen = TRUE, kraken = HUMAN,
+       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_code = "human_not_covered", expect_flag = "HOST_DOMINANT"),
+  list(id = "MH_METHYL_SEEN", route = "illumina", start = 0.01, flags = "BISULFITE", screen = TRUE, kraken = HUMAN,
+       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_code = "human_not_covered", expect_flag = "HOST_DOMINANT"),
+  list(id = "MH_META_SINGLE_CELL", route = "illumina", start = 0.01, type = "metagenome", library = "single_cell_rna", flags = "BARCODE_READ", screen = TRUE, kraken = HUMAN,
+       verdict = "PASS", expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
+  list(id = "MH_OTHER_TARGET", route = "illumina", start = 0.01, type = "isolate", target = "10090", screen = TRUE, kraken = HUMAN,
+       verdict = "FAIL", expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
   # A yeast the database cannot see: contamination not judged, cannot PASS.
   list(id = "TARGET_NOT_SEEN",     route = "illumina", start = 0.01, type = "isolate", target = "4932", screen = TRUE, kraken = MOSTLY_UNKNOWN,
        verdict = "WARN", check = c(off_target_fraction = "not_available"), expect_type = "uncertain uncertain", expect_flag = "TARGET_NOT_SEEN"),
@@ -494,7 +509,7 @@ old_src <- if (nzchar(Sys.getenv("OLD_REPORT")) && file.exists(Sys.getenv("OLD_R
            error = function(e) character(0))
 if (length(old_src) > 100 && is.null(attr(old_src, "status"))) {
   old_script <- file.path(tmp, "triage_report_old.R"); writeLines(old_src, old_script)
-  unchanged <- vapply(cases, function(cs) !isTRUE(cs$target %in% c("9606", "9605")) && (!startsWith(cs$id, "LIB_") || cs$id %in%
+  unchanged <- vapply(cases, function(cs) !isTRUE(cs$target %in% c("9606", "9605")) && !identical(cs$expect_code, "human_not_covered") && (!startsWith(cs$id, "LIB_") || cs$id %in%
                         c("LIB_SHOTGUN_META", "LIB_BISULFITE_DECLARED", "LIB_RUNWIDE", "LIB_ROW", "LIB_SHOTGUN_AMPLICON_RNA")), TRUE)
   ids <- vapply(cases[unchanged], `[[`, "", "id")
   old_s <- old_m <- NULL

@@ -35,9 +35,12 @@ the reads:** isolate, metagenome, amplicon, 10x single-cell, bisulfite /
 EM-seq; a declared target organism via `target_taxid`.
 
 **Scope: microbial data only.** A declared human sample (`target_taxid` 9606 or
-9605) is recognised, QC'd and reported, then refused: no pipeline and no
-analysis is suggested. Human reads found as contamination in a microbial sample
-are still measured (`host_fraction`).
+9605), or one the Kraken2 screen finds mostly human (at least half of the
+classified reads), is recognised, QC'd and reported, then refused: no pipeline
+and no analysis is suggested, whatever the library (DNA, RNA, single-cell,
+methylation). **Without a declaration or a Kraken2 database, triage cannot know
+that a sample is human.** Human reads found as contamination in a microbial
+sample are still measured (`host_fraction`).
 
 ## Why
 
@@ -653,11 +656,13 @@ reorganisation) that broke a rule on real data while synthetic tests passed.
   written for a `fastq_dir` folder, for nf-core/ampliseq with several files
   per sample, or for interleaved or FASTA reads (the advice says what to do
   first).
-- **Sample kinds:** this suite covers microbial data only. A declared human
-  sample is refused. A human sample is recognised only when `target_taxid` says
-  so, or when the contamination screen finds it mostly human (UNCERTAIN); with
-  the screen off and nothing declared it is not recognised, and may be offered a
-  microbial pipeline. Eukaryotes need `target_taxid` (D76); a eukaryote missing from the Kraken2 database cannot be checked for
+- **Sample kinds:** this suite covers microbial data only, and refuses samples
+  declared human or found mostly human. **Without a declaration or a Kraken2
+  database, triage cannot know a sample is human**, and may offer it a microbial
+  pipeline. A declared metagenome (with no single-cell or bisulfite library) is
+  taken as microbial data however much host DNA it holds. Bisulfite-converted
+  reads classify poorly, so a human methylation library may not be found.
+  Eukaryotes need `target_taxid` (D76); a eukaryote missing from the Kraken2 database cannot be checked for
   contamination. Plate-based single-cell (Smart-seq), Hi-C and ChIP/ATAC
   libraries are not recognised; RRBS and EM-seq cannot be told from WGBS.
   Long-read amplicons cannot be recognised from the reads.

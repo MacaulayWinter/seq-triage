@@ -9,12 +9,14 @@ All notable changes to seq-triage. Versions follow
 ### Removed
 
 - Analysis of human data: the suite covers microbial applications only for now
-  (register W94). A declared human sample (`target_taxid` 9606 or 9605) gets
+  (register W94). A declared human sample (`target_taxid` 9606 or 9605), or one
+  the Kraken2 screen finds mostly human (a declared metagenome excepted), gets
   "no suitable analysis set up: this suite covers microbial data only", sample
   type `uncertain` and `type_code = human_not_covered`. The nf-core/sarek rule,
   its samplesheet writer and the germline and somatic variant-calling menu rows
   are gone, and a declared human RNA sample is no longer sent to nf-core/rnaseq.
-  QC, verdicts and host-read measurement are unchanged.
+  QC, verdicts and host-read measurement are unchanged. Without a declaration or
+  a Kraken2 database, triage cannot know a sample is human.
 
 ### Added
 

@@ -637,6 +637,18 @@ human_declared <- !is.na(d$declared_target) & d$declared_target %in% c(HOST_TAXI
 d$type_reason[human_declared] <- sprintf("Declared human (target_taxid %s): no suitable analysis set up: this suite covers microbial data only.", d$declared_target[human_declared])
 d$detected_type[human_declared] <- "uncertain"; d$type_confidence[human_declared] <- "uncertain"
 d$type_code[human_declared] <- "human_not_covered"
+# W94: found mostly human by Kraken2 (at least half the classified reads),
+# whatever the library, molecule or target. A declared metagenome with no other
+# library and no single-cell or bisulfite signal is host-rich microbial data.
+if (SCREEN_ON) for (i in which(!human_declared & d$route %in% QC_ROUTES)) {
+  host_metagenome <- d$declared_type[i] %in% "metagenome" && d$declared_library[i] %in% c(NA, "", "shotgun") &&
+                     !grepl("BISULFITE|BARCODE_READ", d$detection_flags[i])
+  if (host_metagenome) next
+  share <- contamination(qc[qc$sample == d$sample[i], ], d$route[i], d$declared_target[i])$human_share
+  if (is.na(share) || share < HOST_DOMINANT_SHARE) next
+  d$type_reason[i] <- sprintf("%.0f%% of classified reads are human (Kraken2): no suitable analysis set up: this suite covers microbial data only.", 100 * share)
+  d$detected_type[i] <- "uncertain"; d$type_confidence[i] <- "uncertain"; d$type_code[i] <- "human_not_covered"
+}
 
 
 # 3b'. Genome size and depth of coverage (D80) -------------------------------------

@@ -18,7 +18,7 @@ cs <- list()
 case <- function(id, ...) {
   d <- list(sample = id, verdict = "PASS", platform = "illumina", decl_type = "isolate", det_type = "isolate", conf = "high",
             molecule = "dna", library = "shotgun", flags = "", dominant = ECOLI, target = "", depth = "50.0x", bac = "99.0%",
-            viral = "0.10%", contradiction = "", lib_source = "", mol_source = "", gsize = "", files = "gz", group = "")
+            viral = "0.10%", code = "", contradiction = "", lib_source = "", mol_source = "", gsize = "", files = "gz", group = "")
   a <- list(...); d[names(a)] <- a
   cs[[id]] <<- d
 }
@@ -79,6 +79,11 @@ for (l in ALL_LIB) for (m in c("", "dna", "rna")) {
   id <- sprintf("HU_%s_%s", if (nzchar(l)) l else "blank", if (nzchar(m)) m else "blank")
   case(id, library = l, molecule = m, target = "9606", dominant = HUMAN, depth = "30.0x", bac = "0.10%"); hid <- c(hid, id)
 }
+# found mostly human by Kraken2 (the report's type_code), nothing or a non-human target declared
+for (k in list(list("MHR_DNA", molecule = "dna"), list("MHR_RNA", molecule = "rna", library = "shotgun"), list("MHR_SC", library = "single_cell_rna", flags = "BARCODE_READ"),
+               list("MHR_METHYL", library = "bisulfite"), list("MHR_METHYL_SEEN", library = "", flags = "BISULFITE"), list("MHR_MOUSE", target = "10090", verdict = "WARN"))) {
+  do.call(case, c(k[1], modifyList(list(code = "human_not_covered", dominant = HUMAN, bac = "0.10%", depth = "", decl_type = "", det_type = "uncertain", conf = "uncertain"), k[-1]))); hid <- c(hid, k[[1]])
+}
 case("HU_GENUS", target = "9605", dominant = HUMAN, depth = "30.0x", bac = "0.10%"); hid <- c(hid, "HU_GENUS")
 case("HU_FAILED", verdict = "FAIL", target = "9606", dominant = HUMAN, bac = "0.10%"); hid <- c(hid, "HU_FAILED")
 case("HU_META", target = "9606", decl_type = "metagenome", det_type = "metagenome", dominant = HUMAN, bac = "0.10%", depth = ""); hid <- c(hid, "HU_META")
@@ -129,7 +134,7 @@ summ <- data.frame(sample = ids, verdict = g("verdict"), routed_by = "detected",
                    declared_type = g("decl_type"), detected_type = g("det_type"), type_confidence = g("conf"), declared_molecule = g("molecule"),
                    detection_flags = g("flags"), detected_layout = "paired", declared_target = g("target"), declared_library = g("library"),
                    library_source = g("lib_source"), molecule_source = g("mol_source"), library_contradiction = g("contradiction"),
-                   declared_genome_size = "", row.names = NULL)
+                   declared_genome_size = "", type_code = g("code"), row.names = NULL)
 has_dom <- !is.na(g("dominant"))
 mets <- rbind(data.frame(sample = ids[has_dom], metric = "dominant_species", value = g("dominant")[has_dom]),
               data.frame(sample = ids, metric = "viral_fraction", value = g("viral")),

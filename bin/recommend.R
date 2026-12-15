@@ -83,6 +83,10 @@ library_gate <- function(s) {
   if ("declared_target" %in% names(s) && s$declared_target %in% HUMAN_TARGETS)
     return(sprintf("Declared human (target_taxid %s): no suitable analysis set up: this suite covers microbial data only.%s", s$declared_target,
                    if (!s$verdict %in% "PASS") sprintf(" (Triage verdict: %s.)", s$verdict) else ""))
+  # Or found mostly human by the report's Kraken2 screen.
+  if ("type_code" %in% names(s) && s$type_code %in% "human_not_covered")
+    return(sprintf("Found mostly human (Kraken2): no suitable analysis set up: this suite covers microbial data only.%s",
+                   if (!s$verdict %in% "PASS") sprintf(" (Triage verdict: %s.)", s$verdict) else ""))
   l <- s$declared_library
   if (has(l)) {
     if (!l %in% names(lib_analysis))
