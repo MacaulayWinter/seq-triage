@@ -38,8 +38,8 @@ in_csv  <- args[1]
 out_tsv <- args[2]
 opts <- list(`--library-types` = "assets/library_types.tsv", `--library` = NA_character_, `--molecule` = NA_character_)
 rest <- args[-(1:2)]
-if (length(rest) %% 2 != 0 || !all(rest[seq(1, length(rest), 2)] %in% names(opts))) stop(USAGE)
-for (k in seq(1, length(rest), 2)) opts[[rest[k]]] <- rest[k + 1]
+if (length(rest) %% 2 != 0 || !all(rest[seq_len(length(rest) / 2) * 2 - 1] %in% names(opts))) stop(USAGE)
+for (k in seq_len(length(rest) / 2) * 2 - 1) opts[[rest[k]]] <- rest[k + 1]
 
 
 # Helpers ----------------------------------------------------------------------
