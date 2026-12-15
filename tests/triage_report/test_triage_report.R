@@ -330,6 +330,18 @@ cases <- list(
        expect_code = "library_not_shotgun", expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "bisulfite conversion"),
   list(id = "LIB_SCRNA_BISULFITE", route = "illumina", library = "single_cell_rna", flags = "BARCODE_READ,BISULFITE", verdict = "WARN",
        expect_code = "library_not_shotgun", expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "bisulfite conversion"),
+  list(id = "LIB_SPATIAL_BARCODE_READ", route = "illumina", start = 0.01, library = "spatial", flags = "BARCODE_READ", verdict = "PASS",
+       expect_code = "library_not_shotgun", expect_noflag = "LIBRARY_CONTRADICTS"),   # refused values: the structure is expected or unknown, never a clash
+  list(id = "LIB_SINGLE_CELL_OTHER_BARCODE_READ", route = "illumina", start = 0.01, library = "single_cell_other", flags = "BARCODE_READ", verdict = "PASS",
+       expect_code = "library_not_shotgun", expect_noflag = "LIBRARY_CONTRADICTS"),   # refused values: the structure is expected or unknown, never a clash
+  list(id = "LIB_OTHER_BARCODE_READ", route = "illumina", start = 0.01, library = "other", flags = "BARCODE_READ", verdict = "PASS",
+       expect_code = "library_not_shotgun", expect_noflag = "LIBRARY_CONTRADICTS"),   # refused values: the structure is expected or unknown, never a clash
+  list(id = "LIB_CAPTURE_BISULFITE", route = "illumina", start = 0.01, library = "capture", flags = "BISULFITE", verdict = "PASS",
+       expect_code = "library_not_shotgun", expect_noflag = "LIBRARY_CONTRADICTS"),   # refused values: the structure is expected or unknown, never a clash
+  list(id = "LIB_TARGETED_AMPLICON_BISULFITE", route = "illumina", start = 0.01, library = "targeted_amplicon", flags = "BISULFITE", verdict = "PASS",
+       expect_code = "library_not_shotgun", expect_noflag = "LIBRARY_CONTRADICTS"),   # refused values: the structure is expected or unknown, never a clash
+  list(id = "LIB_OTHER_BISULFITE", route = "illumina", start = 0.01, library = "other", flags = "BISULFITE", verdict = "PASS",
+       expect_code = "library_not_shotgun", expect_noflag = "LIBRARY_CONTRADICTS"),   # refused values: the structure is expected or unknown, never a clash
   list(id = "LIB_BISULFITE_AND_SEEN", route = "illumina", library = "bisulfite", flags = "BISULFITE", verdict = "PASS",
        expect_noflag = "LIBRARY_CONTRADICTS"),   # declared and seen: agree
   list(id = "LIB_SCRNA", route = "illumina", library = "single_cell_rna", flags = "BARCODE_READ", verdict = "PASS",

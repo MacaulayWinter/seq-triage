@@ -605,9 +605,12 @@ library_contradiction <- function(i) {
   }
   # A declared kind that clashes with a library structure seen in the reads (user, 2026-12-15):
   # the reads' flag and the declaration cannot both be right, so no analysis is suggested.
-  if (l != "shotgun" && "BARCODE_READ" %in% fl && l != "single_cell_rna")
+  # Only the five kinds that have an analysis: the others (spatial, antibody or guide barcodes,
+  # bisulfite capture or amplicon, `other`) legitimately carry these structures.
+  analysed <- c("shotgun", "marker_gene", "viral_amplicon", "single_cell_rna", "bisulfite")
+  if (l %in% analysed && l != "single_cell_rna" && "BARCODE_READ" %in% fl)
     return(paste0(pre, "the reads have a cell-barcode read (a single-cell library)."))
-  if (!l %in% c("shotgun", "bisulfite") && "BISULFITE" %in% fl)
+  if (l %in% setdiff(analysed, c("shotgun", "bisulfite")) && "BISULFITE" %in% fl)
     return(paste0(pre, "bisulfite conversion is visible in the reads. Declare library = bisulfite, or check the sample."))
   ""
 }
