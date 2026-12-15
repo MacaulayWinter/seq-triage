@@ -193,7 +193,7 @@ HOST_DOMINANT_SHARE <- 0.50
 # (neanderthalensis 63221, Denisovan 741158): all declare a human sample.
 HUMAN_SUBSPECIES <- c("63221", "741158")
 HUMAN_TAXIDS <- c(HOST_TAXID, HOST_GENUS_TAXID, HUMAN_SUBSPECIES)
-# PROVISIONAL (not yet approved by the user, not validated): below this share of
+# PROVISIONAL (approved by the user 2026-12-15, register W96; not validated): below this share of
 # all reads classified, "half of the classified reads are human" is not evidence
 # that the sample is human. A human sample on a database holding the human genome
 # classifies far more than this; an organism the database lacks classifies less.
