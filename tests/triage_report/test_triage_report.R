@@ -246,8 +246,11 @@ cases <- list(
        verdict = "PASS", expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
   list(id = "MH_DENISOVAN", route = "illumina", start = 0.01, type = "isolate", target = "741158", screen = TRUE, kraken = HUMAN,
        verdict = "PASS", expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
+  # User decision (relayed 2026-12-15): a mostly human 16S library stays allowed too.
+  list(id = "HOST_RICH_16S", route = "illumina", start = 0.3, type = "amplicon", library = "marker_gene", screen = TRUE, kraken = c(META, "S|9606|Homo sapiens" = 5000000),
+       verdict = "PASS", check = c(host_fraction = "exempt"), expect_type = "uncertain uncertain", expect_flag = "HOST_RICH", expect_code = "library_not_shotgun"),
   list(id = "HOST_RICH_META", route = "illumina", start = 0.01, type = "metagenome", screen = TRUE, kraken = c(META, "S|9606|Homo sapiens" = 5000000),
-       verdict = "PASS", expect_type = "metagenome high", expect_flag = "HOST_RICH_METAGENOME"),
+       verdict = "PASS", expect_type = "metagenome high", expect_flag = "HOST_RICH"),
   # A yeast the database cannot see: contamination not judged, cannot PASS.
   list(id = "TARGET_NOT_SEEN",     route = "illumina", start = 0.01, type = "isolate", target = "4932", screen = TRUE, kraken = MOSTLY_UNKNOWN,
        verdict = "WARN", check = c(off_target_fraction = "not_available"), expect_type = "uncertain uncertain", expect_flag = "TARGET_NOT_SEEN"),
@@ -525,7 +528,7 @@ old_src <- if (nzchar(Sys.getenv("OLD_REPORT")) && file.exists(Sys.getenv("OLD_R
            error = function(e) character(0))
 if (length(old_src) > 100 && is.null(attr(old_src, "status"))) {
   old_script <- file.path(tmp, "triage_report_old.R"); writeLines(old_src, old_script)
-  unchanged <- vapply(cases, function(cs) !isTRUE(cs$target %in% c("9606", "9605")) && !isTRUE(cs$expect_code %in% c("human_not_covered", "too_few_to_exclude_human")) && !identical(cs$expect_flag, "HOST_RICH_METAGENOME") && (!startsWith(cs$id, "LIB_") || cs$id %in%
+  unchanged <- vapply(cases, function(cs) !isTRUE(cs$target %in% c("9606", "9605")) && !isTRUE(cs$expect_code %in% c("human_not_covered", "too_few_to_exclude_human")) && !identical(cs$expect_flag, "HOST_RICH") && (!startsWith(cs$id, "LIB_") || cs$id %in%
                         c("LIB_SHOTGUN_META", "LIB_BISULFITE_DECLARED", "LIB_RUNWIDE", "LIB_ROW", "LIB_SHOTGUN_AMPLICON_RNA")), TRUE)
   ids <- vapply(cases[unchanged], `[[`, "", "id")
   old_s <- old_m <- NULL
@@ -571,6 +574,7 @@ res <- rbind(res,
   msg("MSG_HOST_DOMINANT_not_to_say_which", !grepl("to say which", reason_of("MH_DNA", "verdict_reason")) && grepl("No analysis is suggested", reason_of("MH_DNA", "verdict_reason"))),
   msg("MSG_FEW_says_too_few", grepl("too few to tell whether this sample is human", reason_of("FEW_NO_TARGET", "verdict_reason")) && grepl("fuller database|database that holds", reason_of("FEW_NO_TARGET", "type_reason")) &&
         !grepl("found mostly|a human sample", reason_of("FEW_NO_TARGET", "verdict_reason"))),
+  msg("MSG_HOST_RICH_16S_sentence", grepl("[0-9]+% of classified reads are human\\. Remove human reads before analysis\\.", reason_of("HOST_RICH_16S", "type_reason"))),
   msg("MSG_HOST_RICH_sentence", grepl("[0-9]+% of classified reads are human\\. Remove human reads before analysis\\.", reason_of("HOST_RICH_META", "type_reason"))))
 print(res, row.names = FALSE, right = FALSE)
 n_fail <- sum(res$result == "FAIL")

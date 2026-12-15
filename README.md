@@ -40,9 +40,9 @@ half of the classified reads), is recognised, QC'd and reported, then refused:
 no pipeline and no analysis is suggested, whatever the library (DNA, RNA,
 single-cell, methylation). No analysis is suggested for samples *known* to be
 human: **without a declaration or a Kraken2 database, triage cannot know that a
-sample is human.** Three cases are not refused: a declared metagenome (with no
-single-cell or bisulfite library) is kept at most `possible` and told to remove
-the human reads first; a sample with a declared non-human target that the
+sample is human.** Three cases are not refused: a declared metagenome or
+`marker_gene` (16S, 18S, ITS) library, with no single-cell or bisulfite signal,
+is kept at most `possible` and told to remove the human reads first (`HOST_RICH`); a sample with a declared non-human target that the
 database did not see; and a sample under half human. Human reads found as
 contamination are still measured (`host_fraction`).
 
@@ -746,7 +746,7 @@ failure and how it was fixed.
 
 seq-triage is the first step of a planned family of pipelines for **microbial sequencing data**. It reads your data, works out what kind of sample it is where the reads allow, and suggests which analyses suit it.
 
-**Scope: microbial applications, for now.** Analysis of human sequencing data is outside the scope of this suite, and no human analysis is planned. Samples declared as human, or found to be mostly human, get no suggested analysis; a declared metagenome is the exception, kept at most `possible` with a reminder to remove the human reads first. Without a declaration or a Kraken2 database a human sample cannot be recognised. Human reads inside microbial samples, such as a gut or skin metagenome, are a different matter: seq-resistome removes the host reads it detects (human by default) before counting. seq-triage reports the human share when given a Kraken2 database, but does not remove any reads.
+**Scope: microbial applications, for now.** Analysis of human sequencing data is outside the scope of this suite, and no human analysis is planned. Samples declared as human, or found to be mostly human, get no suggested analysis; a declared metagenome or marker-gene library is the exception, kept at most `possible` with a reminder to remove the human reads first. Without a declaration or a Kraken2 database a human sample cannot be recognised. Human reads inside microbial samples, such as a gut or skin metagenome, are a different matter: seq-resistome removes the host reads it detects (human by default) before counting. seq-triage reports the human share when given a Kraken2 database, but does not remove any reads.
 
 **Today (alpha)**
 

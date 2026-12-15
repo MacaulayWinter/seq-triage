@@ -15,7 +15,7 @@ All notable changes to seq-triage. Versions follow
   type `uncertain` and `type_code = human_not_covered`. The nf-core/sarek rule,
   its samplesheet writer and the germline and somatic variant-calling menu rows
   are gone, and a declared human RNA sample is no longer sent to nf-core/rnaseq.
-  A declared metagenome that is mostly human is kept, at most `possible`, and
+  A declared metagenome or marker-gene library that is mostly human is kept, at most `possible`, and
   told to remove the human reads first. When Kraken2 recognised under half of all
   reads (provisional), the sample gets no suggestion but is not called human
   (`too_few_to_exclude_human`); a declared non-human target that was not seen is

@@ -650,8 +650,9 @@ d$detected_type[human_declared] <- "uncertain"; d$type_confidence[human_declared
 d$type_code[human_declared] <- "human_not_covered"
 # W94: found mostly human by Kraken2 (at least half the classified reads),
 # whatever the library or molecule. Three cases are not "found mostly human":
-# a declared metagenome with no other library and no single-cell or bisulfite
-# signal (host-rich microbial data: kept, flagged, told to remove the reads); a
+# a declared metagenome (with no other library) or marker gene, and no
+# single-cell or bisulfite signal (host-rich microbial data: kept, flagged, told
+# to remove the reads); a
 # declared non-human target the database did not see (the reads it did
 # recognise say nothing about the sample); and a sample with too few reads
 # recognised to tell (no suggestion, but not called human).
@@ -659,9 +660,17 @@ add_flag_d <- function(i, f) d$detection_flags[i] <<- if (is.na(d$detection_flag
 if (SCREEN_ON) for (i in which(!human_declared & d$route %in% QC_ROUTES)) {
   co <- contamination(qc[qc$sample == d$sample[i], ], d$route[i], d$declared_target[i])
   if (is.na(co$human_share) || co$human_share < HOST_DOMINANT_SHARE) next
-  if (d$declared_type[i] %in% "metagenome" && d$declared_library[i] %in% c(NA, "", "shotgun") &&
+  marker <- d$declared_library[i] %in% "marker_gene"
+  if ((marker || (d$declared_type[i] %in% "metagenome" && d$declared_library[i] %in% c(NA, "", "shotgun"))) &&
       !grepl("BISULFITE|BARCODE_READ", d$detection_flags[i])) {
-    add_flag_d(i, "HOST_RICH_METAGENOME")
+    add_flag_d(i, "HOST_RICH")
+    # A metagenome's host share is never judged (metric guide); a mostly human
+    # marker-gene sample must not FAIL on it either.
+    if (marker) {
+      h <- metrics$sample == d$sample[i] & metrics$metric == "host_fraction" & metrics$result %in% c("PASS", "WARN", "FAIL")
+      metrics$result[h] <- "exempt"
+      metrics$note[h]   <- "not judged: marker-gene library; remove human reads before analysis"
+    }
     d$type_reason[i] <- paste(d$type_reason[i], sprintf("%.0f%% of classified reads are human. Remove human reads before analysis.", 100 * co$human_share))
     next
   }
@@ -760,7 +769,7 @@ if (SCREEN_ON) for (i in seq_len(nrow(d))) {
     if (d$ceiling[i] == "PASS") d$ceiling[i] <- "WARN"
     d$verdict_reason[i] <- paste(d$verdict_reason[i], sprintf(
       "The declared target (taxid %s) is not the most common species; the most common is %s. Review this sample.", t, co$dominant_species))
-  } else if (is.na(t) && !d$declared_type[i] %in% "metagenome" && !is.na(co$human_share) && co$human_share >= HOST_DOMINANT_SHARE) {
+  } else if (is.na(t) && !d$declared_type[i] %in% "metagenome" && !grepl("HOST_RICH", d$detection_flags[i]) && !is.na(co$human_share) && co$human_share >= HOST_DOMINANT_SHARE) {
     add_flag_d(i, "HOST_DOMINANT")
     host_dominant[i] <- TRUE
     h <- metrics$sample == d$sample[i] & metrics$metric == "host_fraction" & metrics$result %in% c("PASS", "WARN", "FAIL")

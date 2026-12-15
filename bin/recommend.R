@@ -79,10 +79,10 @@ flags_of <- function(s) if (has(s$detection_flags)) strsplit(s$detection_flags, 
 # W94: the suite is for microbial data only. A declared human target (Homo
 # sapiens 9606, or the genus 9605) is refused before anything else is judged.
 HUMAN_TARGETS <- c("9606", "9605", "63221", "741158")   # sapiens, genus, neanderthalensis, Denisovan
-# A declared metagenome that is at least half human is kept, capped at
-# `possible`, and told so: the report's sentence, or nothing.
+# A declared metagenome or marker gene that is at least half human is kept,
+# capped at `possible`, and told so: the report's sentence, or nothing.
 host_note <- function(s) {
-  if (!"HOST_RICH_METAGENOME" %in% flags_of(s)) return(NULL)
+  if (!"HOST_RICH" %in% flags_of(s)) return(NULL)
   regmatches(s$type_reason, regexpr("[0-9]+% of classified reads are human\\. Remove human reads before analysis\\.", s$type_reason))
 }
 library_gate <- function(s) {

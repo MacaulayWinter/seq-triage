@@ -90,7 +90,8 @@ case("FEW_RNA", code = "too_few_to_exclude_human", molecule = "rna", dominant = 
 case("FEW_METHYL", code = "too_few_to_exclude_human", library = "bisulfite", dominant = HUMAN, bac = "", depth = "", flags = "HOST_DOMINANT")
 # a declared metagenome that is mostly human: kept, capped, and told so
 HOST_SAY <- "95% of classified reads are human. Remove human reads before analysis."
-case("HR_META", decl_type = "metagenome", det_type = "metagenome", flags = "HOST_RICH_METAGENOME", why_type = paste("Declared metagenome.", HOST_SAY), dominant = "Bacteroides uniformis (20.0%)", depth = "", bac = "")
+case("HR_META", decl_type = "metagenome", det_type = "metagenome", flags = "HOST_RICH", why_type = paste("Declared metagenome.", HOST_SAY), dominant = "Bacteroides uniformis (20.0%)", depth = "", bac = "")
+case("HR_16S", library = "marker_gene", molecule = "", decl_type = "", det_type = "uncertain", conf = "uncertain", flags = "HOST_RICH", why_type = paste("Declared marker gene.", HOST_SAY), dominant = "Escherichia coli / Shigella (30.0%)", depth = "")
 case("HU_GENUS", target = "9605", dominant = HUMAN, depth = "30.0x", bac = "0.10%"); hid <- c(hid, "HU_GENUS")
 case("HU_FAILED", verdict = "FAIL", target = "9606", dominant = HUMAN, bac = "0.10%"); hid <- c(hid, "HU_FAILED")
 case("HU_META", target = "9606", decl_type = "metagenome", det_type = "metagenome", dominant = HUMAN, bac = "0.10%", depth = ""); hid <- c(hid, "HU_META")
@@ -290,6 +291,13 @@ chk("HOST_META_nothing_ready", any(sts("HR_META") == "ready"), FALSE)
 chk("HOST_META_profiling_possible", stat("HR_META", "Taxonomic profiling"), "possible")
 chk("HOST_META_every_menu_row_says_it", all(grepl(HOST_SAY, menu$reason[menu$sample == "HR_META"], fixed = TRUE)), TRUE)
 chk("HOST_META_pipeline_readme_says_it", any(grepl(HOST_SAY, readLines(file.path(out, "taxprofiler", "README.md")), fixed = TRUE) & grepl("HR_META", readLines(file.path(out, "taxprofiler", "README.md")))), TRUE)
+
+chk("HOST_16S_still_ampliseq", pl("HR_16S"), "nf-core/ampliseq")
+chk("HOST_16S_reason_says_remove", grepl(HOST_SAY, why("HR_16S"), fixed = TRUE), TRUE)
+chk("HOST_16S_nothing_ready", any(sts("HR_16S") == "ready"), FALSE)
+chk("HOST_16S_analysis_possible", stat("HR_16S", "Marker-gene analysis (ASVs, taxonomy)"), "possible")
+chk("HOST_16S_every_menu_row_says_it", all(grepl(HOST_SAY, menu$reason[menu$sample == "HR_16S"], fixed = TRUE)), TRUE)
+chk("HOST_16S_pipeline_readme_says_it", any(grepl(HOST_SAY, readLines(file.path(out, "ampliseq", "README.md")), fixed = TRUE) & grepl("HR_16S", readLines(file.path(out, "ampliseq", "README.md")))), TRUE)
 
 # 8. second-opinion fixes
 chk("F1_MARKER_SCREEN_OFF_pipeline_and_menu", c(pl("F1_MARKER_SCREEN_OFF"), stat("F1_MARKER_SCREEN_OFF", "Marker-gene analysis (ASVs, taxonomy)")), c("nf-core/ampliseq", "ready"))
