@@ -1,0 +1,9 @@
+sample,fastq_1,fastq_2,platform,sample_type
+SAMEA0001,/reads/ERR0000001_1.fastq.gz,/reads/ERR0000001_2.fastq.gz,illumina,metagenome
+SAMEA0002,/reads/ERR0000002_1.fastq.gz,/reads/ERR0000002_2.fastq.gz,illumina,metagenome
+SAMEA0003,/reads/ERR0000003_1.fastq.gz,/reads/ERR0000003_2.fastq.gz,illumina,metagenome
+SAMEA0003,/reads/ERR0000004_1.fastq.gz,/reads/ERR0000004_2.fastq.gz,illumina,metagenome
+SAMEA0007,/reads/ERR0000008_1.fastq.gz,/reads/ERR0000008_2.fastq.gz,illumina,metagenome
+SAMEA0010,/reads/ERR0000011_1.fastq.gz,/reads/ERR0000011_2.fastq.gz,illumina,metagenome
+SAMEA0012,/reads/ERR0000013_1.fastq.gz,/reads/ERR0000013_2.fastq.gz,illumina,metagenome
+SAMEA0013,/reads/ERR0000014_1.fastq.gz,/reads/ERR0000014_2.fastq.gz,illumina,metagenome
