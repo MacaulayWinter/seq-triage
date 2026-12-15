@@ -32,7 +32,7 @@ sample (lanes, a nanopore barcode folder). **Platforms QC'd:** Illumina,
 MGI/DNBSEQ, Element, Oxford Nanopore and PacBio HiFi; other platforms are
 named and left UNCERTAIN rather than guessed. **Libraries recognised from
 the reads:** isolate, metagenome, amplicon, 10x single-cell, bisulfite /
-EM-seq; human and other targets via `target_taxid`.
+EM-seq. Other targets can be declared with `target_taxid`.
 
 ## Why
 
@@ -702,8 +702,8 @@ failure and how it was fixed.
 - [x] Several files per sample: lanes and nanopore barcode folders (D75)
 - [x] QC for MGI/DNBSEQ, Element and PacBio HiFi (D64, D69)
 - [x] Library structure from the reads: index, 10x single-cell, bisulfite, interleaved (D78)
-- [x] Isolate / metagenome / amplicon from the reads, validated in layer E rounds 1-3 (D65-D74, D84)
-- [x] Contamination screen, validated as layer D (D41); human and other targets (D76)
+- [x] Isolate / metagenome / amplicon from the reads (D65-D74, D84): layer E rounds 1-3 did not meet their mark; the revised rule (D86) met it in rounds 4-6
+- [x] Contamination screen (D41), evaluated in layer D: the all-samples mark was not met; declared targets (D76)
 - [x] rRNA share of RNA samples (D81); genome size and depth of coverage (D80)
 - [x] Next nf-core pipeline with a ready-to-fill samplesheet (D66), and the analysis menu (D82)
 - [x] Linked samples: hybrid assembly, RNA/DNA pairs (D83)
@@ -721,7 +721,38 @@ failure and how it was fixed.
 - Contamination accuracy: same-genus contamination on short reads and another strain of the same species (layer D: not met; sylph tried and not adopted, D99). Kept as a documented limit for now, for the limitations sweep below
 - QC for declared Ion Torrent samples
 - A validation round for depth of coverage (D80) and the rRNA limits (D81)
-- **Limitations sweep:** once the planned pipelines (seq-triage, seq-resistome, the compendium engine) are finished, every outstanding limitation in [Known limitations](#known-limitations) is revisited, to make the pipelines as universal as possible
+- **Limitations sweep:** once suite v1 is complete, every outstanding limitation in [Known limitations](#known-limitations) is revisited, to make the pipelines as universal as possible
+
+### The seq- suite: where it is going
+
+seq-triage is the first step of a planned family of pipelines for **microbial sequencing data**. It reads your data, works out what kind of sample it is where the reads allow, and suggests which analyses suit it.
+
+**Scope: microbial applications, for now.** Analysis of human sequencing data is outside the scope of this suite, and no human analysis is planned. The current version still suggests nf-core pipelines for some human samples; these suggestions are being removed. Human reads inside microbial samples, such as a gut or skin metagenome, are a different matter: seq-resistome removes the host reads it detects (human by default) before counting. seq-triage reports the human share when given a Kraken2 database, but does not remove any reads.
+
+**Today (alpha)**
+
+| Part | What it does | Status |
+|---|---|---|
+| seq-triage | Checks the reads, suggests the kind of sample, marks analyses `ready`, `possible` or `not now` | Tested on public data in pre-registered rounds; some marks passed, some did not (see [Validation](#validation)) |
+| seq-resistome | Counts antibiotic resistance genes in short-read shotgun metagenomes | v0.1.0: the default protein mode passed its final round, on simulated reads only; DNA mode did not pass |
+| seqcompendium | Compares count tables between groups and over time | Not validated; not for real analyses yet |
+
+seq-resistome can read seq-triage's results. Passing seq-resistome's results to seqcompendium is still being tested and is not available yet. Leave RNA samples out of seq-resistome: it treats them as DNA.
+
+**Next**
+
+- **v1 (open beta):** these three parts working together, with every pre-registered check passed, no known crash or silently wrong result, and every known limitation listed.
+- **v1.1:** RNA from microbial communities (metatranscriptomics). Until then, no part of the suite analyses RNA itself.
+
+**Longer-term aims (not started; no order or dates)**
+
+Comparative genomics of whole genomes; marker genes (16S, ITS); RNA-seq of a single microbial organism; viruses and phages; plasmids and mobile elements; fungi and other microbial eukaryotes; strain tracking and transmission; gene-phenotype association; experimental evolution; transposon insertion sequencing; absolute abundance (spike-ins, qPCR, cell counts); phenotype tables (MIC, growth curves); several data types on the same samples; microbial single-cell and methylation; further metagenomic analyses. Metabolomics and proteomics would come last.
+
+The aim is to take data from Illumina, PacBio and Oxford Nanopore instruments.
+
+Where our own pipelines do not cover an analysis, seq-triage suggests an nf-core pipeline if one is set up. Otherwise it says that nothing suitable is set up.
+
+Status and scope may change; a listed item is an aim, not a promise.
 
 ## Data policy
 
@@ -729,7 +760,7 @@ No real research data is stored in this repository. Test data comes from
 public sources and is referenced by URL. `.gitignore` blocks sequencing file
 formats anywhere in the tree as a second safeguard.
 
-**Human reads are personal data.** seq-triage never publishes reads: its
+**Human reads can identify a person, so treat them as sensitive.** seq-triage never publishes reads: its
 results hold counts, QC numbers and species names only. The work folder
 does hold copies of the reads while it runs, so keep it, like the input,
 where your data-protection rules allow, and delete it after the run.
