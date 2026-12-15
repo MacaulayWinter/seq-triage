@@ -32,15 +32,19 @@ sample (lanes, a nanopore barcode folder). **Platforms QC'd:** Illumina,
 MGI/DNBSEQ, Element, Oxford Nanopore and PacBio HiFi; other platforms are
 named and left UNCERTAIN rather than guessed. **Libraries recognised from
 the reads:** isolate, metagenome, amplicon, 10x single-cell, bisulfite /
-EM-seq; a declared target organism via `target_taxid`.
+EM-seq. Other targets can be declared with `target_taxid`.
 
-**Scope: microbial data only.** A declared human sample (`target_taxid` 9606 or
-9605), or one the Kraken2 screen finds mostly human (at least half of the
-classified reads), is recognised, QC'd and reported, then refused: no pipeline
-and no analysis is suggested, whatever the library (DNA, RNA, single-cell,
-methylation). **Without a declaration or a Kraken2 database, triage cannot know
-that a sample is human.** Human reads found as contamination in a microbial
-sample are still measured (`host_fraction`).
+**Scope: microbial data only.** A sample declared human (`target_taxid` 9606,
+9605, 63221 or 741158), or one the Kraken2 screen finds mostly human (at least
+half of the classified reads), is recognised, QC'd and reported, then refused:
+no pipeline and no analysis is suggested, whatever the library (DNA, RNA,
+single-cell, methylation). No analysis is suggested for samples *known* to be
+human: **without a declaration or a Kraken2 database, triage cannot know that a
+sample is human.** Three cases are not refused: a declared metagenome (with no
+single-cell or bisulfite library) is kept at most `possible` and told to remove
+the human reads first; a sample with a declared non-human target that the
+database did not see; and a sample under half human. Human reads found as
+contamination are still measured (`host_fraction`).
 
 ## Why
 
@@ -331,7 +335,7 @@ screen and the sample type judge the whole sample.
 | `fastq_dir` | instead of FASTQ files | A folder of one sample's FASTQ files (every `.fastq`/`.fq` in it, plain or compressed), each a file of single-end or long reads: for example a nanopore `fastq_pass/barcode03`. A local or cluster path (a web address cannot be listed as a folder). |
 | `platform` | no | `illumina`, `dnbseq` (also `mgi`, `bgiseq`), `element` (also `aviti`), `ont` or `pacbio`. Leave blank to have it detected. MGI/DNBSEQ and Element get the same short-read QC as Illumina; PacBio is QC'd only when the reads are HiFi. |
 | `sample_type` | no | `isolate`, `metagenome`, `amplicon` or `unknown`. Amplicon samples are not judged on read N50 or duplication, which amplicon libraries fail by design. |
-| `target_taxid` | no | The NCBI taxonomy ID of the organism the sample is meant to be: `9606` human, `4932` *S. cerevisiae*, `10090` mouse, `562` *E. coli*. A number, not a name, because names change between database versions. With the contamination screen on, it sets what counts as off-target (anything that is not the target), reports `target_fraction`, and flags a target that is not the most common species (`TARGET_NOT_DOMINANT`, at most WARN) or that no read was classified to (`TARGET_NOT_SEEN`: contamination cannot be judged, at most WARN; Standard-8 holds no eukaryote but human, so use e.g. PlusPF for fungi). `9606` (or the genus, `9605`) declares a human sample: it is QC'd and its human reads are not counted as contamination, but its sample type is not judged (`type_code = human_not_covered`) and **no pipeline or analysis is suggested**, because this suite covers microbial data only. With no target declared, a sample whose classified reads are at least half human is UNCERTAIN (`HOST_DOMINANT`): a human sample, or one swamped by human DNA, which only you can say. |
+| `target_taxid` | no | The NCBI taxonomy ID of the organism the sample is meant to be: `9606` human, `4932` *S. cerevisiae*, `10090` mouse, `562` *E. coli*. A number, not a name, because names change between database versions. With the contamination screen on, it sets what counts as off-target (anything that is not the target), reports `target_fraction`, and flags a target that is not the most common species (`TARGET_NOT_DOMINANT`, at most WARN) or that no read was classified to (`TARGET_NOT_SEEN`: contamination cannot be judged, at most WARN; Standard-8 holds no eukaryote but human, so use e.g. PlusPF for fungi). `9606` (also the genus `9605`, or the subspecies `63221` and `741158`) declares a human sample: it is QC'd and its human reads are not counted as contamination, but its sample type is not judged (`type_code = human_not_covered`) and **no pipeline or analysis is suggested**, because this suite covers microbial data only. With no target declared, a sample whose classified reads are at least half human is UNCERTAIN (`HOST_DOMINANT`) and gets no suggestion; if Kraken2 recognised less than half of all reads (a provisional limit), it is reported as too little to tell rather than as human. |
 | `genome_size` | no | Expected genome size in bases (`5200000`, `5.2m`, `3g`), for the depth-of-coverage estimate. Without it, the NCBI expected size of the declared `target_taxid`, or of the most common species, is used (`assets/species_genome_size.tsv`, NCBI `species_genome_size.txt`). Depth is information only, reported for one organism's DNA; it feeds the next-pipeline advice (under 30x: an assembly will be fragmented). |
 | `group` | no | Samples of one isolate or biological sample sequenced separately share a group: short and long reads of one isolate (the advice becomes one nf-core/bacass **hybrid** assembly, which closes plasmids), or the RNA and DNA of one metagenome (activity vs abundance becomes ready). Each sample is still QC'd on its own. |
 | `molecule` | no | `dna` or `rna`. Use `rna` for RNA-seq, metatranscriptomes and direct RNA, even though Illumina RNA reads are cDNA. RNA samples are not judged on duplication, and FastQC's base-content and overrepresented-sequence modules are marked as known false alarms. RNA mostly cannot be detected from the reads, so it must be declared; direct-RNA reads written with U are flagged if `molecule` says `dna`. |
@@ -505,7 +509,7 @@ nextflow run MacaulayWinter/seq-triage -profile docker --input samplesheet.csv -
 | File (in `--outdir`) | What it is |
 |---|---|
 | `triage_summary.md` | **Start here.** One line per sample with its verdict, then each sample's reasons, its QC numbers with their limits, and a *How to read these numbers* section explaining every metric shown (N50, Q30 and so on) |
-| `triage_summary.tsv` | The same verdicts and reasons as a table. Its `type_code` column is a fixed value for other pipelines: `library_not_shotgun` when a library other than `shotgun` was declared (checked first), `screen_off_not_amplicon` when no contamination screen ran (no `--kraken2_db`) and the reads rule out an amplicon library, otherwise empty. `library_source` and `molecule_source` say whether a value was typed on the row or filled by `--library` / `--molecule`; `library_contradiction` holds the sentence when a declared library contradicts the reads |
+| `triage_summary.tsv` | The same verdicts and reasons as a table. Its `type_code` column is a fixed value for other pipelines: checked in this order: `human_not_covered` (declared human, or found mostly human), `too_few_to_exclude_human` (half of the recognised reads are human but too few reads were recognised to tell), `library_not_shotgun` (a library other than `shotgun` was declared), `screen_off_not_amplicon` (no contamination screen ran, no `--kraken2_db`, and the reads rule out an amplicon library), otherwise empty. `library_source` and `molecule_source` say whether a value was typed on the row or filled by `--library` / `--molecule`; `library_contradiction` holds the sentence when a declared library contradicts the reads |
 | `triage_metrics.tsv` | One row per sample and metric: value, limits, result and note |
 | `qc_values.tsv` | Every raw number the report judged, traced to the tool and file it came from |
 | `multiqc/` | MultiQC report over all QC tools |
@@ -657,7 +661,9 @@ reorganisation) that broke a rule on real data while synthetic tests passed.
   per sample, or for interleaved or FASTA reads (the advice says what to do
   first).
 - **Sample kinds:** this suite covers microbial data only, and refuses samples
-  declared human or found mostly human. **Without a declaration or a Kraken2
+  declared human or found mostly human. A sample less than half human is not
+  refused, and neither is one with a declared non-human target that the database
+  did not see (its host share of all reads is still judged). **Without a declaration or a Kraken2
   database, triage cannot know a sample is human**, and may offer it a microbial
   pipeline. A declared metagenome (with no single-cell or bisulfite library) is
   taken as microbial data however much host DNA it holds. Bisulfite-converted
@@ -715,8 +721,8 @@ failure and how it was fixed.
 - [x] Several files per sample: lanes and nanopore barcode folders (D75)
 - [x] QC for MGI/DNBSEQ, Element and PacBio HiFi (D64, D69)
 - [x] Library structure from the reads: index, 10x single-cell, bisulfite, interleaved (D78)
-- [x] Isolate / metagenome / amplicon from the reads, validated in layer E rounds 1-3 (D65-D74, D84)
-- [x] Contamination screen, validated as layer D (D41); human and other targets (D76; analysis of human samples since removed)
+- [x] Isolate / metagenome / amplicon from the reads (D65-D74, D84): layer E rounds 1-3 did not meet their mark; the revised rule (D86) met it in rounds 4-6
+- [x] Contamination screen (D41), evaluated in layer D: the all-samples mark was not met; declared targets (D76; analysis of human samples since removed)
 - [x] rRNA share of RNA samples (D81); genome size and depth of coverage (D80)
 - [x] Next nf-core pipeline with a ready-to-fill samplesheet (D66), and the analysis menu (D82)
 - [x] Linked samples: hybrid assembly, RNA/DNA pairs (D83)
@@ -734,7 +740,38 @@ failure and how it was fixed.
 - Contamination accuracy: same-genus contamination on short reads and another strain of the same species (layer D: not met; sylph tried and not adopted, D99). Kept as a documented limit for now, for the limitations sweep below
 - QC for declared Ion Torrent samples
 - A validation round for depth of coverage (D80) and the rRNA limits (D81)
-- **Limitations sweep:** once the planned pipelines (seq-triage, seq-resistome, the compendium engine) are finished, every outstanding limitation in [Known limitations](#known-limitations) is revisited, to make the pipelines as universal as possible
+- **Limitations sweep:** once suite v1 is complete, every outstanding limitation in [Known limitations](#known-limitations) is revisited, to make the pipelines as universal as possible
+
+### The seq- suite: where it is going
+
+seq-triage is the first step of a planned family of pipelines for **microbial sequencing data**. It reads your data, works out what kind of sample it is where the reads allow, and suggests which analyses suit it.
+
+**Scope: microbial applications, for now.** Analysis of human sequencing data is outside the scope of this suite, and no human analysis is planned. Samples declared as human, or found to be mostly human, get no suggested analysis; a declared metagenome is the exception, kept at most `possible` with a reminder to remove the human reads first. Without a declaration or a Kraken2 database a human sample cannot be recognised. Human reads inside microbial samples, such as a gut or skin metagenome, are a different matter: seq-resistome removes the host reads it detects (human by default) before counting. seq-triage reports the human share when given a Kraken2 database, but does not remove any reads.
+
+**Today (alpha)**
+
+| Part | What it does | Status |
+|---|---|---|
+| seq-triage | Checks the reads, suggests the kind of sample, marks analyses `ready`, `possible` or `not now` | Tested on public data in pre-registered rounds; some marks passed, some did not (see [Validation](#validation)) |
+| seq-resistome | Counts antibiotic resistance genes in short-read shotgun metagenomes | v0.1.0: the default protein mode passed its final round, on simulated reads only; DNA mode did not pass |
+| seqcompendium | Compares count tables between groups and over time | Not validated; not for real analyses yet |
+
+seq-resistome can read seq-triage's results. Passing seq-resistome's results to seqcompendium is still being tested and is not available yet. Leave RNA samples out of seq-resistome: it treats them as DNA.
+
+**Next**
+
+- **v1 (open beta):** these three parts working together, with every pre-registered check passed, no known crash or silently wrong result, and every known limitation listed.
+- **v1.1:** RNA from microbial communities (metatranscriptomics). Until then, no part of the suite analyses RNA itself.
+
+**Longer-term aims (not started; no order or dates)**
+
+Comparative genomics of whole genomes; marker genes (16S, ITS); RNA-seq of a single microbial organism; viruses and phages; plasmids and mobile elements; fungi and other microbial eukaryotes; strain tracking and transmission; gene-phenotype association; experimental evolution; transposon insertion sequencing; absolute abundance (spike-ins, qPCR, cell counts); phenotype tables (MIC, growth curves); several data types on the same samples; microbial single-cell and methylation; further metagenomic analyses. Metabolomics and proteomics would come last.
+
+The aim is to take data from Illumina, PacBio and Oxford Nanopore instruments.
+
+Where our own pipelines do not cover an analysis, seq-triage suggests an nf-core pipeline if one is set up. Otherwise it says that nothing suitable is set up.
+
+Status and scope may change; a listed item is an aim, not a promise.
 
 ## Data policy
 
@@ -742,7 +779,7 @@ No real research data is stored in this repository. Test data comes from
 public sources and is referenced by URL. `.gitignore` blocks sequencing file
 formats anywhere in the tree as a second safeguard.
 
-**Human reads are personal data.** seq-triage never publishes reads: its
+**Human reads can identify a person, so treat them as sensitive.** seq-triage never publishes reads: its
 results hold counts, QC numbers and species names only. The work folder
 does hold copies of the reads while it runs, so keep it, like the input,
 where your data-protection rules allow, and delete it after the run.

@@ -18,7 +18,7 @@ cs <- list()
 case <- function(id, ...) {
   d <- list(sample = id, verdict = "PASS", platform = "illumina", decl_type = "isolate", det_type = "isolate", conf = "high",
             molecule = "dna", library = "shotgun", flags = "", dominant = ECOLI, target = "", depth = "50.0x", bac = "99.0%",
-            viral = "0.10%", code = "", contradiction = "", lib_source = "", mol_source = "", gsize = "", files = "gz", group = "")
+            viral = "0.10%", code = "", why_type = "", contradiction = "", lib_source = "", mol_source = "", gsize = "", files = "gz", group = "")
   a <- list(...); d[names(a)] <- a
   cs[[id]] <<- d
 }
@@ -84,6 +84,13 @@ for (k in list(list("MHR_DNA", molecule = "dna"), list("MHR_RNA", molecule = "rn
                list("MHR_METHYL", library = "bisulfite"), list("MHR_METHYL_SEEN", library = "", flags = "BISULFITE"), list("MHR_MOUSE", target = "10090", verdict = "WARN"))) {
   do.call(case, c(k[1], modifyList(list(code = "human_not_covered", dominant = HUMAN, bac = "0.10%", depth = "", decl_type = "", det_type = "uncertain", conf = "uncertain"), k[-1]))); hid <- c(hid, k[[1]])
 }
+for (t in c("63221", "741158")) { id <- paste0("HU_SUB_", t); case(id, target = t, dominant = HUMAN, bac = "0.10%"); hid <- c(hid, id) }
+# almost nothing recognised: no suggestion, but not called human
+case("FEW_RNA", code = "too_few_to_exclude_human", molecule = "rna", dominant = HUMAN, bac = "", depth = "", flags = "HOST_DOMINANT", verdict = "UNCERTAIN")
+case("FEW_METHYL", code = "too_few_to_exclude_human", library = "bisulfite", dominant = HUMAN, bac = "", depth = "", flags = "HOST_DOMINANT")
+# a declared metagenome that is mostly human: kept, capped, and told so
+HOST_SAY <- "95% of classified reads are human. Remove human reads before analysis."
+case("HR_META", decl_type = "metagenome", det_type = "metagenome", flags = "HOST_RICH_METAGENOME", why_type = paste("Declared metagenome.", HOST_SAY), dominant = "Bacteroides uniformis (20.0%)", depth = "", bac = "")
 case("HU_GENUS", target = "9605", dominant = HUMAN, depth = "30.0x", bac = "0.10%"); hid <- c(hid, "HU_GENUS")
 case("HU_FAILED", verdict = "FAIL", target = "9606", dominant = HUMAN, bac = "0.10%"); hid <- c(hid, "HU_FAILED")
 case("HU_META", target = "9606", decl_type = "metagenome", det_type = "metagenome", dominant = HUMAN, bac = "0.10%", depth = ""); hid <- c(hid, "HU_META")
@@ -134,7 +141,7 @@ summ <- data.frame(sample = ids, verdict = g("verdict"), routed_by = "detected",
                    declared_type = g("decl_type"), detected_type = g("det_type"), type_confidence = g("conf"), declared_molecule = g("molecule"),
                    detection_flags = g("flags"), detected_layout = "paired", declared_target = g("target"), declared_library = g("library"),
                    library_source = g("lib_source"), molecule_source = g("mol_source"), library_contradiction = g("contradiction"),
-                   declared_genome_size = "", type_code = g("code"), row.names = NULL)
+                   declared_genome_size = "", type_code = g("code"), type_reason = g("why_type"), row.names = NULL)
 has_dom <- !is.na(g("dominant"))
 mets <- rbind(data.frame(sample = ids[has_dom], metric = "dominant_species", value = g("dominant")[has_dom]),
               data.frame(sample = ids, metric = "viral_fraction", value = g("viral")),
@@ -275,6 +282,15 @@ chk("HUMAN_no_sarek_anywhere", any(grepl("sarek", c(rec$pipeline, menu$pipeline,
 chk("HUMAN_failed_verdict_also_said", grepl("Triage verdict: FAIL", why("HU_FAILED")), TRUE)
 tsv <- read.delim("assets/downstream_pipelines.tsv", colClasses = "character")
 chk("RULES_no_sarek_no_human_target", any(tsv$pipeline == "sarek" | tsv$target == "human"), FALSE)
+chk("FEW_no_suggestion_and_says_why", all(vapply(c("FEW_RNA", "FEW_METHYL"), function(i) pl(i) == "none" && grepl("Too few reads were recognised", why(i)) && !grepl("Found mostly human", why(i)) &&
+      sum(menu$sample == i) == 1 && menu$status[menu$sample == i] == "not now" && menu$reason[menu$sample == i] == why(i), TRUE)), TRUE)
+chk("HOST_META_still_taxprofiler", pl("HR_META"), "nf-core/taxprofiler")
+chk("HOST_META_reason_says_remove", grepl(HOST_SAY, why("HR_META"), fixed = TRUE), TRUE)
+chk("HOST_META_nothing_ready", any(sts("HR_META") == "ready"), FALSE)
+chk("HOST_META_profiling_possible", stat("HR_META", "Taxonomic profiling"), "possible")
+chk("HOST_META_every_menu_row_says_it", all(grepl(HOST_SAY, menu$reason[menu$sample == "HR_META"], fixed = TRUE)), TRUE)
+chk("HOST_META_pipeline_readme_says_it", any(grepl(HOST_SAY, readLines(file.path(out, "taxprofiler", "README.md")), fixed = TRUE) & grepl("HR_META", readLines(file.path(out, "taxprofiler", "README.md")))), TRUE)
+
 # 8. second-opinion fixes
 chk("F1_MARKER_SCREEN_OFF_pipeline_and_menu", c(pl("F1_MARKER_SCREEN_OFF"), stat("F1_MARKER_SCREEN_OFF", "Marker-gene analysis (ASVs, taxonomy)")), c("nf-core/ampliseq", "ready"))
 chk("F1_MARKER_SC2_ampliseq_not_viralrecon", pl("F1_MARKER_SC2"), "nf-core/ampliseq")

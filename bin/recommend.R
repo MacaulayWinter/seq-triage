@@ -78,10 +78,20 @@ flags_of <- function(s) if (has(s$detection_flags)) strsplit(s$detection_flags, 
 # RETURNS       NULL (go on), or the sentence that is the whole answer.
 # W94: the suite is for microbial data only. A declared human target (Homo
 # sapiens 9606, or the genus 9605) is refused before anything else is judged.
-HUMAN_TARGETS <- c("9606", "9605")
+HUMAN_TARGETS <- c("9606", "9605", "63221", "741158")   # sapiens, genus, neanderthalensis, Denisovan
+# A declared metagenome that is at least half human is kept, capped at
+# `possible`, and told so: the report's sentence, or nothing.
+host_note <- function(s) {
+  if (!"HOST_RICH_METAGENOME" %in% flags_of(s)) return(NULL)
+  regmatches(s$type_reason, regexpr("[0-9]+% of classified reads are human\\. Remove human reads before analysis\\.", s$type_reason))
+}
 library_gate <- function(s) {
   if ("declared_target" %in% names(s) && s$declared_target %in% HUMAN_TARGETS)
     return(sprintf("Declared human (target_taxid %s): no suitable analysis set up: this suite covers microbial data only.%s", s$declared_target,
+                   if (!s$verdict %in% "PASS") sprintf(" (Triage verdict: %s.)", s$verdict) else ""))
+  # Too little recognised to say either way: no suggestion, and not called human.
+  if ("type_code" %in% names(s) && s$type_code %in% "too_few_to_exclude_human")
+    return(sprintf("Too few reads were recognised to tell whether this sample is human: declare target_taxid or use a fuller Kraken2 database; no suitable analysis set up until then.%s",
                    if (!s$verdict %in% "PASS") sprintf(" (Triage verdict: %s.)", s$verdict) else ""))
   # Or found mostly human by the report's Kraken2 screen.
   if ("type_code" %in% names(s) && s$type_code %in% "human_not_covered")
@@ -151,6 +161,7 @@ decide <- function(s, row) {
   d <- decide_(s, row)
   if (is.null(d$rule) && is.null(library_gate(s)) && !has(s$declared_molecule) && "U_BASES" %in% flags_of(s))
     d$reason <- paste(d$reason, "(The reads are written with U, direct RNA, so the molecule is taken as RNA.)")
+  if (is.null(library_gate(s)) && length(host_note(s))) d$reason <- paste(d$reason, host_note(s))
   d
 }
 decide_ <- function(s, row) {
@@ -287,7 +298,7 @@ rows <- lapply(seq_len(nrow(summ)), function(i) {
   if (!is.null(d$rule) && a[["lib"]]) d$reason <- paste(d$reason, ASSUME_LIB)
   list(sample = s$sample, row = row, assumed_lib = !is.null(d$rule) && a[["lib"]],
        assumed_mol = !is.null(d$rule) && a[["mol"]] && !"U_BASES" %in% flags_of(s),
-       bact_assumed = isTRUE(d$bact_assumed), extra = d$extra, platform = switch(s$routed_by, detected = s$detected_platform, declared = s$declared_platform, NA),
+       bact_assumed = isTRUE(d$bact_assumed), host = host_note(s), extra = d$extra, platform = switch(s$routed_by, detected = s$detected_platform, declared = s$declared_platform, NA),
        rule = d$rule, reason = d$reason)
 })
 
@@ -392,6 +403,7 @@ for (rl in unique(rec$rule[rec$pipeline != "none"])) {
               sprintf("Recommended by seq-triage for %d sample(s): %s.", length(sel), paste(vapply(sel, `[[`, "", "sample"), collapse = ", ")), "",
               rule$note, "",
               assumed_lines(sel),
+              unlist(lapply(sel, function(r) if (length(r$host)) c(sprintf("**Before running:** %s For: %s.", r$host, r$sample), ""))),
               if (length(fill)) c(sprintf("**Fill in first** (in `params.yaml`): %s.", paste(sprintf("`%s`", fill), collapse = ", ")), "") else NULL,
               "Run from this folder:", "", "```bash",
               sprintf("nextflow run nf-core/%s -r %s -profile <docker|singularity|conda> -params-file params.yaml --outdir results", rule$pipeline, rule$version),
@@ -593,6 +605,7 @@ finish_menu <- function(s, m) {
   a <- assumed(s)
   if (a[["lib"]]) m <- say(m, open, ASSUME_LIB)
   if (a[["mol"]]) m <- say(m, open, ASSUME_MOL)
+  if (is.null(library_gate(s)) && length(host_note(s))) m <- say(m, rep(TRUE, nrow(m)), host_note(s))
   if (s$library_source %in% "run") m$reason[open] <- paste(m$reason[open], "(Library declared for the whole run with --library.)")
   if (s$molecule_source %in% "run") m$reason[open] <- paste(m$reason[open], "(Molecule declared for the whole run with --molecule.)")
   m
