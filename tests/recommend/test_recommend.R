@@ -36,7 +36,7 @@ BAM_INPUT     | PASS      | detected  | illumina | isolate    | isolate    | hig
 CONFLICT      | WARN      | detected  | illumina | isolate    | amplicon   | high      | dna      | TYPE_CONTRADICTS |                                                        |     | none
 NO_TYPE       | WARN      | detected  | illumina |            | uncertain  | uncertain | dna      |                  |                                                        |     | none
 ONT_AMPLICON  | WARN      | detected  | ont      | amplicon   | isolate    | medium    | dna      |                  | Severe acute respiratory syndrome coronavirus 2 (99%)  |     | none
-AMP_NO_SCREEN | PASS      | detected  | illumina | amplicon   | amplicon   | high      | dna      |                  |                                                        |     | none
+AMP_NO_SCREEN | PASS      | detected  | illumina | amplicon   | amplicon   | high      | dna      |                  |                                                        |     | nf-core/ampliseq
 PB_ISOLATE    | WARN      | detected  | pacbio   | isolate    | isolate    | medium    | dna      |                  | Escherichia coli (99.0%)                               |     | none
 META_RNA      | WARN      | detected  | illumina | metagenome | metagenome | high      | rna      |                  | Bacteroides uniformis (20.0%)                          |     | none
 LANES_ISOLATE | PASS      | detected  | illumina | isolate    | isolate    | high      | dna      |                  | Escherichia coli (99.0%)                               |     | nf-core/bacass

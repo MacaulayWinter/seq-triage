@@ -93,6 +93,24 @@ case("X_MARKER_ISOLATE", library = "marker_gene", decl_type = "isolate", flags =
 # --- 7. run-wide declarations ---------------------------------------------------------------
 case("RW_LIB_RUN", library = "shotgun", lib_source = "run", molecule = "dna", mol_source = "run")
 
+
+# --- 8. second-opinion fixes (2026-12-15) ---------------------------------------------------
+# (1) a declared marker gene goes to ampliseq WITHOUT the contamination screen, and also when
+#     the dominant species is SARS-CoV-2 (the report flags that as a contradiction; recommend.R
+#     never sends a declared marker gene to viralrecon).
+case("F1_MARKER_SCREEN_OFF", library = "marker_gene", decl_type = "", det_type = "uncertain", conf = "uncertain", molecule = "", dominant = NA, depth = "", bac = "", viral = "")
+case("F1_MARKER_SC2", library = "marker_gene", decl_type = "", det_type = "uncertain", conf = "uncertain", molecule = "", dominant = SC2, viral = "100.0%", depth = "", bac = "")
+case("F1_VIRAL_SCREEN_OFF", library = "viral_amplicon", decl_type = "", det_type = "uncertain", conf = "uncertain", molecule = "", dominant = NA, depth = "", bac = "", viral = "")
+# (2) a declared library meeting a barcode or bisulfite flag: ONE kind, so pipeline and menu agree
+case("F2_MARKER_BISULFITE", library = "marker_gene", decl_type = "", det_type = "uncertain", conf = "uncertain", molecule = "", flags = "BISULFITE", dominant = "Escherichia coli / Shigella (30.0%)", depth = "", bac = "")
+case("F2_MARKER_BARCODE", library = "marker_gene", decl_type = "", det_type = "uncertain", conf = "uncertain", molecule = "", flags = "BARCODE_READ", dominant = "Escherichia coli / Shigella (30.0%)", depth = "", bac = "")
+case("F2_SCRNA_BISULFITE", library = "single_cell_rna", decl_type = "", det_type = "uncertain", conf = "uncertain", molecule = "", flags = "BARCODE_READ,BISULFITE", dominant = NA, depth = "", bac = "")
+# (3a) hybrid pairs keep the assumption notes (library, molecule, bacterial genome, run-wide)
+case("F3_HYB_SHORT", library = "", molecule = "", group = "GF", dominant = ECOLI, bac = "", depth = "", lib_source = "")
+case("F3_HYB_LONG", library = "shotgun", molecule = "", platform = "ont", conf = "medium", group = "GF", dominant = ECOLI, bac = "", depth = "", lib_source = "run")
+# (4) single_cell_rna with no barcode seen: never told a barcode was recognised
+case("F4_SCRNA_NO_BARCODE", library = "single_cell_rna", decl_type = "", det_type = "uncertain", conf = "uncertain", molecule = "", flags = "", dominant = NA, depth = "", bac = "")
+
 # --- build inputs ---------------------------------------------------------------------------
 ids <- names(cs); g <- function(f) vapply(cs, function(x) if (is.na(x[[f]])) NA_character_ else as.character(x[[f]]), "")
 summ <- data.frame(sample = ids, verdict = g("verdict"), routed_by = "detected", detected_platform = g("platform"), declared_platform = g("platform"),
@@ -228,6 +246,38 @@ gated_menu <- one_line[vapply(one_line, function(i) grepl("^Declared", menu$reas
 chk("SAME_CHECK_BOTH_PLACES_samples", sort(gated_rec), sort(gated_menu))
 chk("SAME_CHECK_BOTH_PLACES_text_identical", all(vapply(gated_rec, function(i) identical(why(i), menu$reason[menu$sample == i]), TRUE)), TRUE)
 chk("EVERY_SAMPLE_HAS_A_MENU_AND_A_REASON", all(ids %in% menu$sample) && all(nzchar(rec$reason)), TRUE)
+
+# 8. second-opinion fixes
+chk("F1_MARKER_SCREEN_OFF_pipeline_and_menu", c(pl("F1_MARKER_SCREEN_OFF"), stat("F1_MARKER_SCREEN_OFF", "Marker-gene analysis (ASVs, taxonomy)")), c("nf-core/ampliseq", "ready"))
+chk("F1_MARKER_SC2_ampliseq_not_viralrecon", pl("F1_MARKER_SC2"), "nf-core/ampliseq")
+chk("F1_VIRAL_SCREEN_OFF_none_both_places", c(pl("F1_VIRAL_SCREEN_OFF"), stat("F1_VIRAL_SCREEN_OFF", "Viral consensus and variants")), c("none", "not now"))
+chk("V_VIRAL_SC2_still_viralrecon", pl("V_VIRAL_SC2"), "nf-core/viralrecon")
+chk("F2_MARKER_BISULFITE_one_kind", c(pl("F2_MARKER_BISULFITE"), any(menu$analysis[menu$sample == "F2_MARKER_BISULFITE"] == "DNA methylation calling")), c("nf-core/ampliseq", FALSE))
+chk("F2_MARKER_BARCODE_one_kind", c(pl("F2_MARKER_BARCODE"), any(menu$analysis[menu$sample == "F2_MARKER_BARCODE"] == "Single-cell expression (cell barcodes, UMI counts)")), c("nf-core/ampliseq", FALSE))
+chk("F2_SCRNA_BISULFITE_one_kind", c(pl("F2_SCRNA_BISULFITE"), any(menu$analysis[menu$sample == "F2_SCRNA_BISULFITE"] == "DNA methylation calling")), c("nf-core/scrnaseq", FALSE))
+# for EVERY sample with a pipeline, the menu offers that pipeline's analysis (one kind function)
+PIPE_MENU <- c("nf-core/bacass" = ASM, "nf-core/ampliseq" = "Marker-gene analysis (ASVs, taxonomy)", "nf-core/viralrecon" = "Viral consensus, variants and lineage",
+               "nf-core/scrnaseq" = "Single-cell expression (cell barcodes, UMI counts)", "nf-core/methylseq" = "DNA methylation calling",
+               "nf-core/taxprofiler" = "Taxonomic profiling", "nf-core/sarek" = "Germline variant calling", "nf-core/rnaseq" = "Expression quantification")
+disagree <- rec$sample[rec$pipeline %in% names(PIPE_MENU) & !vapply(seq_len(nrow(rec)), function(i) rec$pipeline[i] %in% names(PIPE_MENU) &&
+              any(menu$sample == rec$sample[i] & menu$analysis == PIPE_MENU[[rec$pipeline[i]]]), TRUE)]
+chk("PIPELINE_AND_MENU_AGREE_FOR_EVERY_SAMPLE", paste(disagree, collapse = ","), "")
+hr <- function(id) why(id)
+for (id in c("F3_HYB_SHORT", "F3_HYB_LONG")) {
+  chk(paste0(id, "_is_hybrid"), rec$rule[rec$sample == id], "bacass_hybrid")
+  chk(paste0(id, "_keeps_molecule_note"), grepl("DNA assumed", hr(id)), TRUE)
+  chk(paste0(id, "_keeps_bacterial_note"), grepl("bacterial genome assumed", hr(id)), TRUE)
+}
+chk("F3_HYB_SHORT_keeps_library_assumption", grepl(ASSUME_LIB, hr("F3_HYB_SHORT"), fixed = TRUE), TRUE)
+chk("F3_HYB_LONG_keeps_run_wide_note", grepl("declared for the whole run", hr("F3_HYB_LONG")), TRUE)
+rd <- function(d) paste(readLines(file.path(out, d, "README.md")), collapse = "\n")
+chk("README_bacass_hybrid_says_all_assumptions", grepl("DNA assumed", rd("bacass_hybrid")) && grepl("bacterial genome assumed", rd("bacass_hybrid")) && grepl(ASSUME_LIB, rd("bacass_hybrid"), fixed = TRUE), TRUE)
+chk("README_bacass_short_says_DNA_and_bacterial_assumed", grepl("DNA assumed", rd("bacass_short")) && grepl("bacterial genome assumed", rd("bacass_short")), TRUE)
+chk("README_sarek_says_DNA_assumed", grepl("DNA assumed", rd("sarek")), TRUE)
+chk("README_pathogensurveillance_says_library_assumption", grepl(ASSUME_LIB, rd("pathogensurveillance"), fixed = TRUE), TRUE)
+chk("F4_SCRNA_NO_BARCODE_pipeline", pl("F4_SCRNA_NO_BARCODE"), "nf-core/scrnaseq")
+chk("F4_SCRNA_NO_BARCODE_not_told_recognised", grepl("detected from the reads|recognised", why("F4_SCRNA_NO_BARCODE")), FALSE)
+chk("F1_MARKER_not_told_type_detected", grepl("detected from the reads", why("F1_MARKER_SCREEN_OFF")), FALSE)
 
 res$result <- ifelse(res$got == res$expected, "PASS", "FAIL")
 options(width = 250); print(res[res$result == "FAIL", ], row.names = FALSE, right = FALSE)

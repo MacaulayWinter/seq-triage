@@ -35,6 +35,12 @@ add("TABLE_ANALYSED_ARE_THE_DESIGN_LIST", paste(sort(tab$value[tab$analysis == "
     "bisulfite,marker_gene,shotgun,single_cell_rna,viral_amplicon")
 add("SCHEMA_REJECTS_WGS", grepl("wgs", pat, fixed = TRUE) && !("wgs" %in% in_schema), FALSE)
 
+# the wording: adding a value means the table AND the schema pattern (a test fails if they differ)
+for (f in c("README.md", "CHANGELOG.md", "CLAUDE.md")) {
+  l <- grep("one new row", readLines(f), value = TRUE)
+  add(paste0("WORDING_", f, "_new_value_needs_schema_too"), all(grepl("schema", l)), TRUE)
+}
+
 # 2. the screen reads every value
 tmp <- tempfile("lib_"); dir.create(tmp)
 run_screen <- function(sheet, extra = character(0), name = "s") {
