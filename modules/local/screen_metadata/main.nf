@@ -15,6 +15,9 @@ process SCREEN_METADATA {
 
     input:
     path samplesheet
+    path library_types   // assets/library_types.tsv: the accepted `library` values (W86)
+    val  run_library     // --library: fills blank rows only; null when not given (W86)
+    val  run_molecule    // --molecule: same
 
     output:
     path 'metadata_screen.tsv', emit: tsv
@@ -22,6 +25,7 @@ process SCREEN_METADATA {
 
     script:
     """
-    screen_metadata.R ${samplesheet} metadata_screen.tsv
+    screen_metadata.R ${samplesheet} metadata_screen.tsv --library-types ${library_types} \\
+        ${run_library ? "--library '${run_library}'" : ''} ${run_molecule ? "--molecule '${run_molecule}'" : ''}
     """
 }

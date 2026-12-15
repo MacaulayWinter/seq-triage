@@ -173,11 +173,44 @@
                     "fa_icon": "fas fa-forward"
                 }
             }
+        },
+        "library_declarations": {
+            "title": "Library declarations",
+            "type": "object",
+            "fa_icon": "fas fa-flask",
+            "description": "What kind of library each sample is (W86). Per sample in the samplesheet; the two run-wide settings fill blank rows only, and have no default.",
+            "properties": {
+                "library": {
+                    "type": "string",
+                    "pattern": "^\\S+$",
+                    "description": "Run-wide library, filling blank `library` cells of the samplesheet (a value on a row wins). No default.",
+                    "help_text": "One of the values in assets/library_types.tsv (shotgun, marker_gene, viral_amplicon, single_cell_rna, bisulfite, ... or `other`). It is your statement for every blank row, so use it only when every sample without a library of its own is that kind of library; a mixed batch needs the column. The report marks the value as declared for the whole run, and the same contradiction checks apply to it as to a value on a row."
+                },
+                "molecule": {
+                    "type": "string",
+                    "enum": [
+                        "dna",
+                        "rna"
+                    ],
+                    "description": "Run-wide molecule (dna or rna), filling blank `molecule` cells of the samplesheet (a value on a row wins). No default.",
+                    "help_text": "Same rules as --library: your statement for every blank row, marked in the report as declared for the whole run."
+                },
+                "library_types": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "pattern": "^\\S+\\.tsv$",
+                    "description": "TSV of the accepted `library` values, what each means and what triage does with it (assets/library_types.tsv)."
+                }
+            }
         }
     },
     "allOf": [
         {
             "$ref": "#/$defs/input_output_options"
+        },
+        {
+            "$ref": "#/$defs/library_declarations"
         },
         {
             "$ref": "#/$defs/contamination_screen"

@@ -290,7 +290,7 @@ workflow SEQ_TRIAGE {
 
     // 1. Metadata screen: one task for the whole sheet, then one
     //    [ id, row ] element per sample so it can be joined.
-    SCREEN_METADATA(samplesheet)
+    SCREEN_METADATA(samplesheet, file(params.library_types), params.library ?: '', params.molecule ?: '')
     // 1a. Study metadata (D95): the study's own columns, checked against the
     //     optional column guide; not used for QC.
     STUDY_METADATA(samplesheet, file("${projectDir}/assets/schema_input.json"),
