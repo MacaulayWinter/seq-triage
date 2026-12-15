@@ -23,14 +23,36 @@
 #               ampliseq 2.18.0's code).
 # WRITES        <outdir>/recommendations.tsv and <outdir>/<rule>/...
 #
-# Usage:  recommend.R <triage_summary.tsv> <triage_metrics.tsv> <samplesheet.csv> <downstream_pipelines.tsv> <outdir>
+# LIBRARY       (W86) The declared `library` decides before anything else
+#               (assets/library_types.tsv, one row per value):
+#                 1. a value with no analysis set up (atac, exome, other, ...)
+#                    -> "no suitable analysis set up", never the nearest one;
+#                    even before the verdict and file-format checks;
+#                 2. a declaration the reads contradict (the report's
+#                    library_contradiction) -> no suggestion, review;
+#                 3. marker_gene / viral_amplicon set the type to amplicon,
+#                    single_cell_rna and bisulfite their own kind.
+#               Blank library: nothing shows `ready` (everything is `possible`
+#               and says what was assumed), except bisulfite SEEN in the reads.
+#               Blank molecule, where library is shotgun or blank: the same,
+#               "DNA assumed". The ONE function library_gate() is used by
+#               decide() and by the analysis menu, so they cannot disagree.
+#               A bacterial genome is assumed only when a contamination-screen
+#               result shows bacteria (else at most `possible`), and never for
+#               a genome over 20 Mb.
+#
+# Usage:  recommend.R <triage_summary.tsv> <triage_metrics.tsv> <samplesheet.csv> <downstream_pipelines.tsv> <outdir> [library_types.tsv]
 #*******************************************************************************
 
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) != 5) stop("Usage: recommend.R <triage_summary.tsv> <triage_metrics.tsv> <samplesheet.csv> <downstream_pipelines.tsv> <outdir>")
+if (!length(args) %in% 5:6) stop("Usage: recommend.R <triage_summary.tsv> <triage_metrics.tsv> <samplesheet.csv> <downstream_pipelines.tsv> <outdir> [library_types.tsv]")
 rt   <- function(f) read.delim(f, colClasses = "character", na.strings = "", quote = "", check.names = FALSE)
 summ <- rt(args[1]); mets <- rt(args[2]); rules <- rt(args[4]); out <- args[5]
 if (!"declared_library" %in% names(summ)) summ$declared_library <- NA_character_   # summaries before D93
+for (col in c("library_source", "molecule_source", "library_contradiction", "declared_genome_size", "declared_target"))
+  if (!col %in% names(summ)) summ[[col]] <- NA_character_                           # summaries before W86
+lib_tab <- rt(if (length(args) == 6) args[6] else "assets/library_types.tsv")
+lib_analysis <- setNames(lib_tab$analysis, lib_tab$value); lib_plain <- setNames(lib_tab$plain_name, lib_tab$value)
 sheet <- read.csv(args[3], colClasses = "character", na.strings = "", check.names = FALSE, strip.white = TRUE)
 for (col in c("fastq_1", "fastq_2", "bam", "fastq_dir", "group")) if (!col %in% names(sheet)) sheet[[col]] <- NA_character_
 sheet$sample <- trimws(sheet$sample)
@@ -47,12 +69,54 @@ has <- function(x) !is.na(x) & nzchar(x)
 `%|%` <- function(a, b) ifelse(is.na(a), b, a)
 in_list <- function(value, list) value %in% strsplit(list, ",")[[1]]
 
+# W86 ------------------------------------------------------------------------------------
+ASSUME_LIB <- "Assumed an ordinary shotgun or amplicon library; declare `library` if not."
+ASSUME_MOL <- "Molecule not declared, so DNA assumed; declare `molecule` if not."
+LIB_AMPLICON <- c("marker_gene", "viral_amplicon")
+flags_of <- function(s) if (has(s$detection_flags)) strsplit(s$detection_flags, ",")[[1]] else character(0)
+# WHAT IT DOES  The one library check, used by decide() AND the analysis menu.
+# RETURNS       NULL (go on), or the sentence that is the whole answer.
+library_gate <- function(s) {
+  l <- s$declared_library
+  if (has(l)) {
+    if (!l %in% names(lib_analysis))
+      return(sprintf("Declared library '%s' is not in assets/library_types.tsv: no suitable analysis set up here.", l))
+    if (lib_analysis[[l]] == "none")
+      return(sprintf("Declared %s: no suitable analysis set up here.%s", lib_plain[[l]],
+                     if (!s$verdict %in% "PASS") sprintf(" (Triage verdict: %s.)", s$verdict) else ""))
+  }
+  if (has(s$library_contradiction))
+    return(paste(sub("\\s*Review this sample\\.$", "", s$library_contradiction), "Review this sample: no analysis is suggested until you have."))
+  NULL
+}
+# WHAT IT DOES  What was ASSUMED for this sample (and so caps `ready` at `possible`).
+#               Bisulfite seen in the reads was detected, not assumed.
+assumed <- function(s) {
+  fl <- flags_of(s); lib_blank <- !has(s$declared_library)
+  seen <- lib_blank && "BISULFITE" %in% fl
+  c(lib = lib_blank && !seen,
+    mol = !has(s$declared_molecule) && !"U_BASES" %in% fl && !"BARCODE_READ" %in% fl && !seen &&
+          (lib_blank || s$declared_library %in% "shotgun"))
+}
+metric_num <- function(sample, name) suppressWarnings(as.numeric(gsub("[,x%]", "", { v <- mets$value[mets$sample == sample & mets$metric == name]; if (length(v)) v[1] else NA })))
+# Genome size, from the report's metric or the declared size; over 20 Mb is not a bacterium.
+BIG_GENOME <- 20e6
+genome_size_of <- function(s) { g <- metric_num(s$sample, "genome_size"); if (is.na(g)) g <- suppressWarnings(as.numeric(s$declared_genome_size)); g }
+
 # WHAT IT DOES  Decides for one sample. RETURNS list(rule = row of rules or
 #               NULL, reason = text).
 # row: the sample's samplesheet rows (several for a sample in several
 # files, D75), in samplesheet order.
 decide <- function(s, row) {
+  d <- decide_(s, row)
+  if (is.null(d$rule) && is.null(library_gate(s)) && !has(s$declared_molecule) && "U_BASES" %in% flags_of(s))
+    d$reason <- paste(d$reason, "(The reads are written with U, direct RNA, so the molecule is taken as RNA.)")
+  d
+}
+decide_ <- function(s, row) {
   none <- function(why) list(rule = NULL, reason = why)
+  gate <- library_gate(s)
+  if (!is.null(gate)) return(none(gate))
   if (!s$verdict %in% c("PASS", "WARN"))
     return(none(sprintf("Verdict is %s: resolve the triage findings first.", s$verdict)))
   if (any(grepl("\\.(fa|fasta|fna)(\\.(gz|bz2|xz|zst))?$", c(row$fastq_1, row$fastq_2))))
@@ -80,9 +144,14 @@ decide <- function(s, row) {
   # analysis before the isolate / metagenome / amplicon question does.
   if ("BARCODE_READ" %in% flags) type <- "single_cell"
   if ("BISULFITE" %in% flags || s$declared_library %in% "bisulfite") type <- "methylation"   # D93: or declared
+  lib <- if (has(s$declared_library)) s$declared_library else NA_character_
+  if (lib %in% LIB_AMPLICON) type <- "amplicon"                                          # W86: the library says amplicon
+  if (lib %in% "single_cell_rna") type <- "single_cell"
   if (!has(type)) return(none("Sample type not declared and not detected with high confidence: declare sample_type."))
   # Single-cell libraries are almost always RNA (D78); otherwise DNA is assumed.
-  molecule <- if (has(s$declared_molecule)) s$declared_molecule else if (type == "single_cell") "rna" else "dna"
+  # W86: reads written with U (direct RNA) prove RNA when nobody declared it.
+  u_rna <- !has(s$declared_molecule) && "U_BASES" %in% flags
+  molecule <- if (has(s$declared_molecule)) s$declared_molecule else if (type == "single_cell" || u_rna) "rna" else "dna"
   dom <- mets$value[mets$sample == s$sample & mets$metric == "dominant_species"]
   vir <- suppressWarnings(as.numeric(sub("%", "", mets$value[mets$sample == s$sample & mets$metric == "viral_fraction"]))) / 100
   bac <- suppressWarnings(as.numeric(sub("%", "", mets$value[mets$sample == s$sample & mets$metric == "bacterial_fraction"]))) / 100
@@ -90,7 +159,8 @@ decide <- function(s, row) {
   # assembler; bacass also needs most classified reads to be bacterial when
   # the screen ran (a yeast isolate is not a job for bacass).
   human <- has(s$declared_target) && s$declared_target %in% c("9606", "9605")
-  bacterial <- !human && (!length(bac) || is.na(bac) || bac >= 0.5)
+  gsize <- genome_size_of(s); big <- !is.na(gsize) && gsize > BIG_GENOME
+  bacterial <- !human && !big && (!length(bac) || is.na(bac) || bac >= 0.5)
   # target: SARS-CoV-2 (by name, every taxonomy version); another virus (by
   # taxonomy: most classified reads under Viruses, D67); or a cellular
   # organism/community. A mumps amplicon must not go to ampliseq, which is
@@ -109,6 +179,12 @@ decide <- function(s, row) {
   # ampliseq's samplesheet takes one row per sample (its schema says so,
   # whatever its code allows), so several files must be merged first (D75).
   fits <- fits[!(rules$pipeline[fits] == "ampliseq" & nrow(row) > 1)]
+  # W86: a declared marker gene goes to ampliseq only, a declared viral amplicon to viralrecon only.
+  if (lib %in% "marker_gene")    fits <- fits[rules$pipeline[fits] == "ampliseq"]
+  if (lib %in% "viral_amplicon") fits <- fits[rules$pipeline[fits] == "viralrecon"]
+  if (lib %in% "viral_amplicon" && !length(fits))
+    return(none(sprintf("Declared a tiled viral amplicon library: nf-core/viralrecon is set up here for SARS-CoV-2 only, and %s. No suitable analysis set up for this virus.",
+                        if (is.na(target)) "the virus is not known without the contamination screen (--kraken2_db)" else sprintf("the most common species is %s", sub(" \\(.*$", "", dom)))))
   if (length(fits) == 0 && nrow(row) > 1 && type == "amplicon" && !target %in% c("sarscov2", "virus"))
     return(none("Several files for one sample: nf-core/ampliseq takes one row per sample, so merge the files first (cat), then use nf-core/ampliseq."))
   # D78: the files as given cannot go to the next pipeline as they are.
@@ -124,13 +200,21 @@ decide <- function(s, row) {
                 else if (rules$pipeline[fits[1]] == "bacass" && dep < 30) sprintf("depth about %.0fx: below 30x, so the assembly will be fragmented; more data would help", dep)
                 else if (rules$pipeline[fits[1]] == "sarek" && dep < 20) sprintf("depth about %.0fx: below 20x, thin for variant calling", dep)
                 else sprintf("depth about %.0fx", dep)
-    note <- c(dep_note, if (!has(s$declared_molecule)) sprintf("molecule not declared, so %s assumed", toupper(molecule)) else NULL,
+    bact_note <- if (rules$pipeline[fits[1]] == "bacass" && (!length(bac) || is.na(bac)))
+                   "bacterial genome assumed: no contamination-screen result shows bacteria" else NULL
+    run_note <- c(if (s$library_source %in% "run") "library declared for the whole run (--library)",
+                  if (s$molecule_source %in% "run") "molecule declared for the whole run (--molecule)")
+    note <- c(dep_note, bact_note, run_note,
+              if (u_rna) "reads are written with U (direct RNA), so RNA"
+              else if (!has(s$declared_molecule)) sprintf("molecule not declared, so %s assumed", toupper(molecule)) else NULL,
               if (!has(s$declared_type)) sprintf("%s detected from the reads", c(single_cell = "single-cell library", methylation = "methylation library")[type] %|% sprintf("sample type %s", type)) else NULL)
     return(list(rule = rules[fits[1], ], reason = paste(c(rules$note[fits[1]], if (length(note)) sprintf("(%s)", paste(note, collapse = "; "))), collapse = " ")))
   }
   # Known gaps, said plainly.
   if (type == "isolate" && human)
     return(none(sprintf("Human %s on %s: no pipeline set up here for that combination.", molecule, platform)))
+  if (type == "isolate" && molecule == "dna" && big)
+    return(none(sprintf("Genome size about %.0f Mb is over 20 Mb: not a bacterial genome, and no pipeline for it is set up here.", gsize / 1e6)))
   if (type == "isolate" && molecule == "dna" && !bacterial)
     return(none(sprintf("Isolate whose classified reads are mostly not bacterial (bacterial: %.0f%%): no pipeline set up here for non-bacterial organisms (a eukaryote may also be missing from the Kraken2 database).", 100 * bac)))
   if (type == "amplicon" && platform != "illumina")
@@ -152,7 +236,9 @@ rows <- lapply(seq_len(nrow(summ)), function(i) {
   s   <- summ[i, ]
   row <- sheet[sheet$sample == s$sample, , drop = FALSE]
   d   <- decide(s, row)
-  list(sample = s$sample, row = row, platform = switch(s$routed_by, detected = s$detected_platform, declared = s$declared_platform, NA),
+  a   <- assumed(s)
+  if (!is.null(d$rule) && a[["lib"]]) d$reason <- paste(d$reason, ASSUME_LIB)
+  list(sample = s$sample, row = row, assumed_lib = !is.null(d$rule) && a[["lib"]], platform = switch(s$routed_by, detected = s$detected_platform, declared = s$declared_platform, NA),
        rule = d$rule, reason = d$reason)
 })
 
@@ -252,6 +338,8 @@ for (rl in unique(rec$rule[rec$pipeline != "none"])) {
   readme <- c(sprintf("# nf-core/%s %s", rule$pipeline, rule$version), "",
               sprintf("Recommended by seq-triage for %d sample(s): %s.", length(sel), paste(vapply(sel, `[[`, "", "sample"), collapse = ", ")), "",
               rule$note, "",
+              if (any(vapply(sel, `[[`, TRUE, "assumed_lib"))) c(sprintf("**Assumed:** %s For: %s.", ASSUME_LIB,
+                paste(vapply(sel[vapply(sel, `[[`, TRUE, "assumed_lib")], `[[`, "", "sample"), collapse = ", ")), "") else NULL,
               if (length(fill)) c(sprintf("**Fill in first** (in `params.yaml`): %s.", paste(sprintf("`%s`", fill), collapse = ", ")), "") else NULL,
               "Run from this folder:", "", "```bash",
               sprintf("nextflow run nf-core/%s -r %s -profile <docker|singularity|conda> -params-file params.yaml --outdir results", rule$pipeline, rule$version),
@@ -337,15 +425,18 @@ num_of <- function(x) suppressWarnings(as.numeric(gsub("[,x%]", "", x)))
 dom_species <- function(sample) { v <- metric(sample, "dominant_species"); if (has(v)) sub(" \\(.*$", "", v) else NA_character_ }
 SHORT <- c("illumina", "dnbseq", "element"); LONG <- c("ont", "pacbio")
 kind_of <- function(s) {
-  fl <- if (has(s$detection_flags)) strsplit(s$detection_flags, ",")[[1]] else character(0)
+  if (!is.null(library_gate(s))) return("gated")   # W86: the same check as decide()
+  fl <- flags_of(s)
   if ("BARCODE_READ" %in% fl) return("single_cell")
   if ("BISULFITE" %in% fl || s$declared_library %in% "bisulfite") return("methylation")
-  t <- if (has(s$declared_type) && s$declared_type %in% c("isolate", "metagenome", "amplicon")) s$declared_type
+  if (s$declared_library %in% "single_cell_rna") return("single_cell")
+  t <- if (s$declared_library %in% LIB_AMPLICON) "amplicon"
+       else if (has(s$declared_type) && s$declared_type %in% c("isolate", "metagenome", "amplicon")) s$declared_type
        # A medium "amplicon" means the reads cannot settle it (long reads,
        # RNA with uneven starts, D85), so it does not open the amplicon menu.
        else if (has(s$detected_type) && (s$type_confidence %in% "high" ||
                 (s$type_confidence %in% "medium" && s$detected_type != "amplicon"))) s$detected_type else NA
-  mol <- if (has(s$declared_molecule)) s$declared_molecule else "dna"
+  mol <- if (has(s$declared_molecule)) s$declared_molecule else if ("U_BASES" %in% fl) "rna" else "dna"
   if (is.na(t)) return(NA_character_)
   if (t == "isolate" && "declared_target" %in% names(s) && s$declared_target %in% c("9606", "9605")) return(if (mol == "rna") "rna_isolate" else "human")
   if (mol == "rna") return(if (t == "metagenome") "metatranscriptome" else if (t == "isolate") "rna_isolate" else "amplicon")
@@ -357,6 +448,8 @@ iso_species <- vapply(names(kinds)[kinds == "isolate"], dom_species, "")
 row_ <- function(sample, analysis, status, pipeline, reason) data.frame(sample = sample, analysis = analysis, status = status, pipeline = pipeline, reason = reason)
 menu_for <- function(s) {
   id <- s$sample
+  gate <- library_gate(s)   # W86: before the verdict, as in decide()
+  if (!is.null(gate)) return(row_(id, "any", "not now", "", gate))
   if (!s$verdict %in% c("PASS", "WARN"))
     return(row_(id, "any", "not now", "", sprintf("Verdict is %s: resolve the triage findings first.", s$verdict)))
   k <- kind_of(s)
@@ -373,9 +466,11 @@ menu_for <- function(s) {
   switch(k,
     isolate = {
       sp <- dom_species(id); same <- if (has(sp)) sum(iso_species == sp, na.rm = TRUE) else 0
-      non_bact <- !is.na(bac) && bac < 50
+      gsz <- genome_size_of(s); big <- !is.na(gsz) && gsz > BIG_GENOME
+      non_bact <- big || (!is.na(bac) && bac < 50)
       asm_status <- if (non_bact) "not now" else if (is.na(depth)) "possible" else if (depth >= 30) "ready" else if (depth >= 10) "possible" else "not now"
-      asm_why <- if (non_bact) "Most classified reads are not bacterial; no assembler for non-bacterial genomes is set up here."
+      asm_why <- if (big) sprintf("Genome size about %.0f Mb is over 20 Mb: not a bacterial genome; no assembler for it is set up here.", gsz / 1e6)
+                 else if (non_bact) "Most classified reads are not bacterial; no assembler for non-bacterial genomes is set up here."
                  else if (is.na(depth)) "Depth unknown: declare genome_size (or target_taxid) to check it is enough (30x or more)."
                  else if (depth >= 30) sprintf("Depth about %.0fx: enough for de novo assembly.", depth)
                  else if (depth >= 10) sprintf("Depth about %.0fx: an assembly will be fragmented (30x or more is better).", depth)
@@ -422,8 +517,10 @@ menu_for <- function(s) {
     amplicon = {
       dom <- metric(id, "dominant_species"); vir <- num_of(metric(id, "viral_fraction"))
       sc2 <- has(dom) && any(startsWith(dom, SARSCOV2))
-      if (sc2) row_(id, "Viral consensus, variants and lineage", if (platform %in% SHORT) "ready" else "possible", "nf-core/viralrecon 3.0.0", "SARS-CoV-2 amplicons: needs the primer scheme.")
-      else if (!is.na(vir) && vir >= 50) row_(id, "Viral consensus and variants", "not now", "", "A viral amplicon other than SARS-CoV-2: no pipeline set up here.")
+      lib_ <- s$declared_library
+      if (lib_ %in% "viral_amplicon" && !sc2) row_(id, "Viral consensus and variants", "not now", "", "Declared a tiled viral amplicon library: nf-core/viralrecon is set up here for SARS-CoV-2 only, and this sample is not known to be SARS-CoV-2 (the contamination screen names the species). No suitable analysis set up for this virus.")
+      else if (sc2 && !lib_ %in% "marker_gene") row_(id, "Viral consensus, variants and lineage", if (platform %in% SHORT) "ready" else "possible", "nf-core/viralrecon 3.0.0", "SARS-CoV-2 amplicons: needs the primer scheme.")
+      else if (!is.na(vir) && vir >= 50 && !lib_ %in% "marker_gene") row_(id, "Viral consensus and variants", "not now", "", "A viral amplicon other than SARS-CoV-2: no pipeline set up here.")
       else rbind(row_(id, "Marker-gene analysis (ASVs, taxonomy)", if (platform %in% SHORT) "ready" else "not now", "nf-core/ampliseq 2.18.0",
                       if (platform %in% SHORT) "Needs the primer sequences." else "Long-read amplicons: no pipeline set up here."),
                  row_(id, "Diversity across samples", if (n_of("amplicon") >= 3) "ready" else "not now", "", sprintf("Needs several amplicon samples; this batch has %d.", n_of("amplicon"))))
@@ -445,7 +542,21 @@ menu_for <- function(s) {
     methylation = row_(id, "DNA methylation calling", "ready", "nf-core/methylseq 4.2.0", "Needs the reference genome; say whether the library is WGBS, EM-seq or RRBS."),
     row_(id, "any", "not now", "", "No analyses set up for this kind of sample yet."))
 }
-menu <- do.call(rbind, lapply(seq_len(nrow(summ)), function(i) menu_for(summ[i, ])))
+# W86: what was ASSUMED caps `ready` at `possible` and says so on every line; a
+# bacterial genome is assumed only when a screen result shows bacteria.
+finish_menu <- function(s, m) {
+  open <- m$analysis != "any"
+  say <- function(m, rows, text) { m$reason[rows] <- paste(m$reason[rows], text); m$status[rows & m$status == "ready"] <- "possible"; m }
+  if (any(open) && kind_of(s) %in% "isolate" && is.na(metric_num(s$sample, "bacterial_fraction")) && !is.na(kind_of(s)))
+    m <- say(m, open & !grepl("not a bacterial genome", m$reason), "Bacterial genome assumed: no contamination-screen result shows bacteria.")
+  a <- assumed(s)
+  if (a[["lib"]]) m <- say(m, open, ASSUME_LIB)
+  if (a[["mol"]]) m <- say(m, open, ASSUME_MOL)
+  if (s$library_source %in% "run") m$reason[open] <- paste(m$reason[open], "(Library declared for the whole run with --library.)")
+  if (s$molecule_source %in% "run") m$reason[open] <- paste(m$reason[open], "(Molecule declared for the whole run with --molecule.)")
+  m
+}
+menu <- do.call(rbind, lapply(seq_len(nrow(summ)), function(i) finish_menu(summ[i, ], menu_for(summ[i, ]))))
 write.table(menu, file.path(out, "analyses.tsv"), sep = "\t", quote = FALSE, row.names = FALSE, na = "")
 md <- c("# What can be done with each sample", "",
         "From seq-triage's findings (D82). **ready**: the data supports it now; **possible**: it can be run, with the caveat given; **not now**: something is missing, and the reason says what. Limits are provisional.", "")

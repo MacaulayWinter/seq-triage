@@ -65,8 +65,14 @@ summ <- data.frame(sample = cases$sample, verdict = cases$verdict, routed_by = c
                    declared_molecule = cases$molecule, detection_flags = cases$flags,
                    detected_layout = ifelse(cases$sample == "INTERLEAVED_ISO", "interleaved", "paired"),
                    declared_target = ifelse(cases$sample %in% c("HUMAN_WGS", "LANES_HUMAN"), "9606", ""),
-                   # D93: declared, with no conversion visible in the reads.
-                   declared_library = ifelse(cases$sample == "METHYL_DECLARED", "bisulfite", ""))
+                   # W86: every case declares its library (an undeclared one never shows `ready`), except
+                   # ONT_META, which stays blank to check that it shows `possible` with the assumption said.
+                   # D93: METHYL_DECLARED has no conversion visible in the reads.
+                   declared_library = ifelse(cases$sample == "METHYL_DECLARED", "bisulfite",
+                                      ifelse(cases$sample %in% c("ILM_16S", "AMP_NO_SCREEN", "LANES_16S", "ONT_AMPLICON"), "marker_gene",
+                                      ifelse(cases$sample %in% c("ILM_SC2", "ILM_SC2_NEWNAME", "ILM_MUMPS"), "viral_amplicon",
+                                      ifelse(cases$sample %in% "SC_10X", "single_cell_rna",
+                                      ifelse(cases$sample %in% c("METHYL_WGBS", "ONT_META"), "", "shotgun"))))))
 has_dom <- !is.na(cases$dominant)
 viral   <- grepl("coronavirus|Betacoronavirus|Orthorubulavirus", cases$dominant)
 mets <- rbind(data.frame(sample = cases$sample[has_dom], metric = "dominant_species", value = cases$dominant[has_dom]),
@@ -74,6 +80,9 @@ mets <- rbind(data.frame(sample = cases$sample[has_dom], metric = "dominant_spec
                          value = ifelse(viral[has_dom], "100.0%", "0.10%")),
               # D76: a yeast-like isolate: few classified reads are bacterial.
               data.frame(sample = "YEAST_ISOLATE", metric = "bacterial_fraction", value = "2.0%"),
+              # W86: a bacterial share is needed for `ready` on a bacterial assembly (the screen ran and saw bacteria).
+              data.frame(sample = cases$sample[grepl("^Escherichia|^Klebsiella", cases$dominant) & cases$sample != "YEAST_ISOLATE" & cases$decl_type == "isolate"],
+                         metric = "bacterial_fraction", value = "98.0%"),
               # D80: depth of coverage for two isolates.
               data.frame(sample = c("ILM_ISOLATE", "DNB_ISOLATE"), metric = "depth_of_coverage", value = c("8.2x", "64.0x")))
 paired <- cases$platform %in% c("illumina", "dnbseq", "element")
@@ -168,6 +177,9 @@ for (k in list(c("ILM_ISOLATE", "Genome assembly and annotation", "not now"),   
                c("FAILED", "any", "not now"),
                c("NO_TYPE", "any", "not now")))
   res <- rbind(res, data.frame(case = sprintf("MENU_%s_%s", k[1], substr(gsub("[^A-Za-z]", "", k[2]), 1, 18)), got = st(k[1], k[2]), expected = k[3]))
+# W86: a blank library never shows ready, and says what was assumed.
+res <- rbind(res, data.frame(case = "MENU_BLANK_LIBRARY_ONT_META_POSSIBLE", got = st("ONT_META", "Taxonomic profiling"), expected = "possible"))
+res <- rbind(res, data.frame(case = "BLANK_LIBRARY_SAID", got = as.character(grepl("Assumed an ordinary shotgun or amplicon library", rec$reason[rec$sample == "ONT_META"])), expected = "TRUE"))
 res <- rbind(res, data.frame(case = "MENU_EVERY_SAMPLE", got = as.character(all(summ$sample %in% am$sample)), expected = "TRUE"))
 res <- rbind(res, data.frame(case = "MENU_MARKDOWN", got = as.character(file.exists(file.path(out, "analyses.md"))), expected = "TRUE"))
 hy <- read.csv(file.path(out, "bacass_hybrid", "samplesheet.csv"), colClasses = "character")

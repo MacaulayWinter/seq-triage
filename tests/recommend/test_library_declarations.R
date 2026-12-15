@@ -152,7 +152,8 @@ chk("B_ISO_comparative_counts_two_not_four", c(stat("B_ISO1", COMP), grepl("has 
 chk("B_ATAC_not_in_pathogensurveillance", any(grepl("B_ATAC", readLines(file.path(out, "pathogensurveillance", "samplesheet.csv")))), FALSE)
 chk("H_SHORT_ATAC_no_hybrid", pl("H_LONG"), "nf-core/bacass")
 chk("H_SHORT_ATAC_no_hybrid_rule", rec$rule[rec$sample == "H_LONG"], "bacass_long")
-chk("P_RNA_not_paired_with_refused_dna", stat("P_RNA", "Activity vs abundance (RNA/DNA ratio)"), "not now")
+chk("P_RNA_not_paired_with_refused_dna", grepl("Matched DNA metagenome", menu$reason[menu$sample == "P_RNA" & menu$analysis == "Activity vs abundance (RNA/DNA ratio)"]), FALSE)
+chk("P_RNA_activity_not_ready", stat("P_RNA", "Activity vs abundance (RNA/DNA ratio)"), "possible")
 
 # 3. blank library
 for (id in c("BL_ISOLATE", "BL_META", "BL_BARCODE_SEEN")) {
