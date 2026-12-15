@@ -603,7 +603,12 @@ library_contradiction <- function(i) {
         return(paste0(pre, sprintf("%.0f%% of classified reads are viral. Declare library = viral_amplicon, or check the sample.", 100 * vf)))
     }
   }
-  if (l == "bisulfite" && "BARCODE_READ" %in% fl) return(paste0(pre, "the reads have a cell-barcode read (a single-cell library)."))
+  # A declared kind that clashes with a library structure seen in the reads (user, 2026-12-15):
+  # the reads' flag and the declaration cannot both be right, so no analysis is suggested.
+  if (l != "shotgun" && "BARCODE_READ" %in% fl && l != "single_cell_rna")
+    return(paste0(pre, "the reads have a cell-barcode read (a single-cell library)."))
+  if (!l %in% c("shotgun", "bisulfite") && "BISULFITE" %in% fl)
+    return(paste0(pre, "bisulfite conversion is visible in the reads. Declare library = bisulfite, or check the sample."))
   ""
 }
 d$library_contradiction <- vapply(seq_len(nrow(d)), library_contradiction, "")

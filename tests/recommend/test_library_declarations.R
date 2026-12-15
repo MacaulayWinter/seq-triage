@@ -102,9 +102,9 @@ case("F1_MARKER_SCREEN_OFF", library = "marker_gene", decl_type = "", det_type =
 case("F1_MARKER_SC2", library = "marker_gene", decl_type = "", det_type = "uncertain", conf = "uncertain", molecule = "", dominant = SC2, viral = "100.0%", depth = "", bac = "")
 case("F1_VIRAL_SCREEN_OFF", library = "viral_amplicon", decl_type = "", det_type = "uncertain", conf = "uncertain", molecule = "", dominant = NA, depth = "", bac = "", viral = "")
 # (2) a declared library meeting a barcode or bisulfite flag: ONE kind, so pipeline and menu agree
-case("F2_MARKER_BISULFITE", library = "marker_gene", decl_type = "", det_type = "uncertain", conf = "uncertain", molecule = "", flags = "BISULFITE", dominant = "Escherichia coli / Shigella (30.0%)", depth = "", bac = "")
-case("F2_MARKER_BARCODE", library = "marker_gene", decl_type = "", det_type = "uncertain", conf = "uncertain", molecule = "", flags = "BARCODE_READ", dominant = "Escherichia coli / Shigella (30.0%)", depth = "", bac = "")
-case("F2_SCRNA_BISULFITE", library = "single_cell_rna", decl_type = "", det_type = "uncertain", conf = "uncertain", molecule = "", flags = "BARCODE_READ,BISULFITE", dominant = NA, depth = "", bac = "")
+case("F2_MARKER_BISULFITE", library = "marker_gene", decl_type = "", det_type = "uncertain", conf = "uncertain", molecule = "", flags = "BISULFITE,LIBRARY_CONTRADICTS", dominant = "Escherichia coli / Shigella (30.0%)", depth = "", bac = "", verdict = "WARN", contradiction = "Declared a marker-gene amplicon library, but bisulfite conversion is visible in the reads.")
+case("F2_MARKER_BARCODE", library = "marker_gene", decl_type = "", det_type = "uncertain", conf = "uncertain", molecule = "", flags = "BARCODE_READ,LIBRARY_CONTRADICTS", dominant = "Escherichia coli / Shigella (30.0%)", depth = "", bac = "", verdict = "WARN", contradiction = "Declared a marker-gene amplicon library, but the reads have a cell-barcode read (a single-cell library).")
+case("F2_SCRNA_BISULFITE", library = "single_cell_rna", decl_type = "", det_type = "uncertain", conf = "uncertain", molecule = "", flags = "BARCODE_READ,BISULFITE,LIBRARY_CONTRADICTS", dominant = NA, depth = "", bac = "", verdict = "WARN", contradiction = "Declared a single-cell RNA library, but bisulfite conversion is visible in the reads.")
 # (3a) hybrid pairs keep the assumption notes (library, molecule, bacterial genome, run-wide)
 case("F3_HYB_SHORT", library = "", molecule = "", group = "GF", dominant = ECOLI, bac = "", depth = "", lib_source = "")
 case("F3_HYB_LONG", library = "shotgun", molecule = "", platform = "ont", conf = "medium", group = "GF", dominant = ECOLI, bac = "", depth = "", lib_source = "run")
@@ -252,9 +252,9 @@ chk("F1_MARKER_SCREEN_OFF_pipeline_and_menu", c(pl("F1_MARKER_SCREEN_OFF"), stat
 chk("F1_MARKER_SC2_ampliseq_not_viralrecon", pl("F1_MARKER_SC2"), "nf-core/ampliseq")
 chk("F1_VIRAL_SCREEN_OFF_none_both_places", c(pl("F1_VIRAL_SCREEN_OFF"), stat("F1_VIRAL_SCREEN_OFF", "Viral consensus and variants")), c("none", "not now"))
 chk("V_VIRAL_SC2_still_viralrecon", pl("V_VIRAL_SC2"), "nf-core/viralrecon")
-chk("F2_MARKER_BISULFITE_one_kind", c(pl("F2_MARKER_BISULFITE"), any(menu$analysis[menu$sample == "F2_MARKER_BISULFITE"] == "DNA methylation calling")), c("nf-core/ampliseq", FALSE))
-chk("F2_MARKER_BARCODE_one_kind", c(pl("F2_MARKER_BARCODE"), any(menu$analysis[menu$sample == "F2_MARKER_BARCODE"] == "Single-cell expression (cell barcodes, UMI counts)")), c("nf-core/ampliseq", FALSE))
-chk("F2_SCRNA_BISULFITE_one_kind", c(pl("F2_SCRNA_BISULFITE"), any(menu$analysis[menu$sample == "F2_SCRNA_BISULFITE"] == "DNA methylation calling")), c("nf-core/scrnaseq", FALSE))
+chk("F2_MARKER_BISULFITE_contradiction", c(pl("F2_MARKER_BISULFITE"), grepl("bisulfite conversion", why("F2_MARKER_BISULFITE"), fixed = TRUE), !any(menu$analysis[menu$sample == "F2_MARKER_BISULFITE"] %in% c("DNA methylation calling")) ), c("none", TRUE, TRUE))
+chk("F2_MARKER_BARCODE_contradiction", c(pl("F2_MARKER_BARCODE"), grepl("cell-barcode", why("F2_MARKER_BARCODE"), fixed = TRUE)), c("none", TRUE))
+chk("F2_SCRNA_BISULFITE_contradiction", c(pl("F2_SCRNA_BISULFITE"), grepl("bisulfite conversion", why("F2_SCRNA_BISULFITE"), fixed = TRUE)), c("none", TRUE))
 # for EVERY sample with a pipeline, the menu offers that pipeline's analysis (one kind function)
 PIPE_MENU <- c("nf-core/bacass" = ASM, "nf-core/ampliseq" = "Marker-gene analysis (ASVs, taxonomy)", "nf-core/viralrecon" = "Viral consensus, variants and lineage",
                "nf-core/scrnaseq" = "Single-cell expression (cell barcodes, UMI counts)", "nf-core/methylseq" = "DNA methylation calling",

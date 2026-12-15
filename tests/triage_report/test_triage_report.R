@@ -321,6 +321,17 @@ cases <- list(
        expect_type = "uncertain uncertain", expect_noflag = "LIBRARY_CONTRADICTS"),
   list(id = "LIB_BISULFITE_BARCODE", route = "illumina", library = "bisulfite", flags = "BARCODE_READ", verdict = "WARN",
        expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "cell-barcode"),
+  # a declared library that clashes with a barcode or bisulfite flag in the reads is a contradiction (user, 2026-12-15)
+  list(id = "LIB_MARKER_BISULFITE", route = "illumina", start = 0.30, library = "marker_gene", flags = "BISULFITE", verdict = "WARN",
+       expect_code = "library_not_shotgun", expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "bisulfite conversion"),
+  list(id = "LIB_MARKER_BARCODE", route = "illumina", start = 0.30, library = "marker_gene", flags = "BARCODE_READ", verdict = "WARN",
+       expect_code = "library_not_shotgun", expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "cell-barcode"),
+  list(id = "LIB_VIRAL_BISULFITE", route = "illumina", start = 0.30, library = "viral_amplicon", flags = "BISULFITE", verdict = "WARN",
+       expect_code = "library_not_shotgun", expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "bisulfite conversion"),
+  list(id = "LIB_SCRNA_BISULFITE", route = "illumina", library = "single_cell_rna", flags = "BARCODE_READ,BISULFITE", verdict = "WARN",
+       expect_code = "library_not_shotgun", expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "bisulfite conversion"),
+  list(id = "LIB_BISULFITE_AND_SEEN", route = "illumina", library = "bisulfite", flags = "BISULFITE", verdict = "PASS",
+       expect_noflag = "LIBRARY_CONTRADICTS"),   # declared and seen: agree
   list(id = "LIB_SCRNA", route = "illumina", library = "single_cell_rna", flags = "BARCODE_READ", verdict = "PASS",
        expect_type = "uncertain uncertain", expect_code = "library_not_shotgun", expect_noflag = "CONTRADICTS"),
   # run-wide: the screen says where the value came from; the report says so.

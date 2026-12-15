@@ -13,7 +13,7 @@ All notable changes to seq-triage. Versions follow
   with no analysis set up (`atac`, `exome`, `other`, ...), all listed in
   `assets/library_types.tsv`. A value with no analysis answers "no suitable
   analysis set up"; a declaration the reads contradict gets no suggestion
-  (`LIBRARY_CONTRADICTS`, at most WARN); blank `library` (and blank `molecule`
+  (`LIBRARY_CONTRADICTS`, at most WARN; this includes a declared kind that clashes with a barcode or bisulfite flag seen in the reads); blank `library` (and blank `molecule`
   where it matters) shows nothing `ready`, except bisulfite seen in the reads;
   a bacterial genome is assumed only when a screen result shows bacteria, and
   never above 20 Mb; reads written with U are taken as RNA. New `--library` and
