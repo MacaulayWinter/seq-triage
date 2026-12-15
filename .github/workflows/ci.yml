@@ -91,6 +91,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # the report identity test reads the report as it was at 3000ce2
+
+      - name: Library values, schema and run-wide settings tests (W86)
+        run: |
+          docker run --rm -v "$PWD":/w -w /w "$R_IMAGE" \
+            Rscript tests/library/test_library_table.R
 
       - name: Metadata screen tests
         run: |
@@ -117,15 +124,23 @@ jobs:
           docker run --rm -v "$PWD":/w -w /w "$R_IMAGE" \
             Rscript tests/combine_detection/test_combine_detection.R
 
-      - name: Report and QC-metric tests
+      # W86: the report before the library work (commit 3000ce2), so blank-library,
+      # shotgun and bisulfite samples can be shown to get an identical report.
+      - name: Report and QC-metric tests (with the old-versus-new identity check)
         run: |
-          docker run --rm -v "$PWD":/w -w /w "$R_IMAGE" \
+          git show 3000ce2:bin/triage_report.R > "$RUNNER_TEMP/triage_report_old.R"
+          docker run --rm -v "$PWD":/w -v "$RUNNER_TEMP":/old -e OLD_REPORT=/old/triage_report_old.R -w /w "$R_IMAGE" \
             Rscript tests/triage_report/test_triage_report.R
 
       - name: Downstream recommendation tests
         run: |
           docker run --rm -v "$PWD":/w -w /w "$R_IMAGE" \
             Rscript tests/recommend/test_recommend.R
+
+      - name: Declared-library recommendation tests (W86)
+        run: |
+          docker run --rm -v "$PWD":/w -w /w "$R_IMAGE" \
+            Rscript tests/recommend/test_library_declarations.R
 
       # D69: every compression format, damaged files, a mixed pair; in the
       # same pinned samtools image NORMALISE_FASTQ uses.

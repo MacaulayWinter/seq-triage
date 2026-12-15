@@ -327,7 +327,17 @@ screen and the sample type judge the whole sample.
 | `genome_size` | no | Expected genome size in bases (`5200000`, `5.2m`, `3g`), for the depth-of-coverage estimate. Without it, the NCBI expected size of the declared `target_taxid`, or of the most common species, is used (`assets/species_genome_size.tsv`, NCBI `species_genome_size.txt`). Depth is information only, reported for one organism's DNA; it feeds the next-pipeline advice (under 30x: an assembly will be fragmented). |
 | `group` | no | Samples of one isolate or biological sample sequenced separately share a group: short and long reads of one isolate (the advice becomes one nf-core/bacass **hybrid** assembly, which closes plasmids), or the RNA and DNA of one metagenome (activity vs abundance becomes ready). Each sample is still QC'd on its own. |
 | `molecule` | no | `dna` or `rna`. Use `rna` for RNA-seq, metatranscriptomes and direct RNA, even though Illumina RNA reads are cDNA. RNA samples are not judged on duplication, and FastQC's base-content and overrepresented-sequence modules are marked as known false alarms. RNA mostly cannot be detected from the reads, so it must be declared; direct-RNA reads written with U are flagged if `molecule` says `dna`. |
-| `library` | no | `bisulfite` for a methylation library (`wgbs`, `rrbs`, `pbat`, `em-seq` and `methylation` are read as it). The reads show a bisulfite library only when its conversion is visible in them; in validation that was 19 of 23 ENA bisulfite runs (D93), so declare it when you know. A declared library is treated like a detected one: contamination is not judged and the next pipeline is nf-core/methylseq. If the reads show no conversion, the report says so. |
+| `library` | no | What kind of library the sample is. **Declare it:** with it blank, triage still names a next pipeline but marks nothing `ready`. One of `shotgun` (random fragments: genome, metagenome, RNA-seq, metatranscriptome; `sample_type` and `molecule` still say which), `marker_gene` (16S, 18S, ITS: nf-core/ampliseq), `viral_amplicon` (tiled amplicons: nf-core/viralrecon, SARS-CoV-2 only), `single_cell_rna` (cell barcodes: nf-core/scrnaseq), `bisulfite` (`wgbs`, `rrbs`, `pbat`, `em-seq`, `methylation` are read as it: nf-core/methylseq), or one with **no analysis set up** (`targeted_amplicon`, `crispr_screen`, `exome`, `capture`, `atac`, `chip`, `hic`, `tnseq`, `small_rna`, `trna`, `ribo_seq`, `single_cell_other`, `spatial`, `other`), for which triage says "no suitable analysis set up" and suggests nothing else. A value that is not in the list stops the run (use `other`); the list is `assets/library_types.tsv`, so a new kind of library is one new row there plus the same value in the pattern of `assets/schema_input.json` (a test fails if the two differ). `wgs` is not accepted: it is one letter from `wgbs`. A bisulfite library is seen in the reads only when its conversion is visible in them (19 of 23 ENA bisulfite runs, D93), so declare it when you know. |
+
+**Declared library and what is assumed** (W86). The declaration decides before anything else:
+
+- A value with no analysis (`atac`, `exome`, `other`, ...) gets "no suitable analysis set up", even before the verdict and file-format checks, and the sample is left out of batch counts, RNA/DNA pairing, hybrid assembly and comparative genomics. Exome is refused for v1: its route would need its own test.
+- A declaration the reads contradict (`shotgun` but a cell-barcode read, bisulfite conversion or an amplicon call at high confidence is seen; `marker_gene` or `viral_amplicon` with `sample_type` isolate or metagenome, or reads called isolate or metagenome at high confidence, or a marker gene that is mostly viral; `bisulfite` with a cell-barcode read; `marker_gene`, `viral_amplicon` or `bisulfite` with a cell-barcode read, or `marker_gene`, `viral_amplicon` or `single_cell_rna` with bisulfite conversion, in the reads; the unanalysed kinds such as `spatial`, `capture` or `other` can carry both structures and are never flagged this way) gets no suggestion, flag `LIBRARY_CONTRADICTS` and at most WARN. Random read starts alone never contradict `marker_gene` or `viral_amplicon`: some real amplicon libraries are fragmented before sequencing.
+- Every declared value except `shotgun` gets sample type `uncertain` in the report and `type_code = library_not_shotgun`, so seq-resistome leaves it out.
+- **Blank `library`:** nothing shows `ready`; it shows `possible`, and every line says "Assumed an ordinary shotgun or amplicon library; declare `library` if not." The one exception is bisulfite seen in the reads (detected, not assumed). Blank `molecule` with `library` shotgun or blank is treated the same way ("DNA assumed"); reads written with U (direct RNA) are taken as RNA.
+- A bacterial genome is assumed only when a contamination-screen result shows bacteria (otherwise at most `possible`, and the line says so), and never for a genome over 20 Mb.
+
+**Run-wide settings:** `--library shotgun` and `--molecule dna` fill the blank cells only (a value on a row wins; `NA` counts as blank). They have no default anywhere, including the test profile: they are your statement for every blank row, so a mixed batch needs the column. The report marks such a value as declared for the whole run, and the contradiction checks apply to it like any other declaration.
 
 **Library structure is read from the reads** (D78), whatever was declared:
 
@@ -487,7 +497,7 @@ nextflow run MacaulayWinter/seq-triage -profile docker --input samplesheet.csv -
 | File (in `--outdir`) | What it is |
 |---|---|
 | `triage_summary.md` | **Start here.** One line per sample with its verdict, then each sample's reasons, its QC numbers with their limits, and a *How to read these numbers* section explaining every metric shown (N50, Q30 and so on) |
-| `triage_summary.tsv` | The same verdicts and reasons as a table. Its `type_code` column is a fixed value for other pipelines: `screen_off_not_amplicon` when no contamination screen ran (no `--kraken2_db`) and the reads rule out an amplicon library, otherwise empty |
+| `triage_summary.tsv` | The same verdicts and reasons as a table. Its `type_code` column is a fixed value for other pipelines: `library_not_shotgun` when a library other than `shotgun` was declared (checked first), `screen_off_not_amplicon` when no contamination screen ran (no `--kraken2_db`) and the reads rule out an amplicon library, otherwise empty. `library_source` and `molecule_source` say whether a value was typed on the row or filled by `--library` / `--molecule`; `library_contradiction` holds the sentence when a declared library contradicts the reads |
 | `triage_metrics.tsv` | One row per sample and metric: value, limits, result and note |
 | `qc_values.tsv` | Every raw number the report judged, traced to the tool and file it came from |
 | `multiqc/` | MultiQC report over all QC tools |
@@ -546,6 +556,8 @@ Rscript tests/detect_platform/test_detect_platform.R     # platform and library 
 Rscript tests/combine_detection/test_combine_detection.R # combining the lanes of a sample
 Rscript tests/triage_report/test_triage_report.R         # QC limits, verdicts, type, depth
 Rscript tests/recommend/test_recommend.R                 # next pipelines and the analysis menu
+Rscript tests/recommend/test_library_declarations.R      # declared libraries: refusals, contradictions, blank = nothing ready
+Rscript tests/library/test_library_table.R               # library table = schema = screen; run-wide settings
 bash tests/normalise/test_normalise.sh                   # format conversion (in the samtools image)
 ```
 
@@ -604,6 +616,28 @@ under *K. pneumoniae*, and a taxonomy change (NCBI's 2024 virus
 reorganisation) that broke a rule on real data while synthetic tests passed.
 
 ## Known limitations
+
+- **Libraries (W86):** nothing is detected from the reads for ATAC, ChIP, capture,
+  Hi-C, plate-based single-cell or the other refused kinds, so a blank or wrong
+  declaration is caught only where the contradiction rules above say; a blank
+  library still gets the nearest pipeline named, shown only as `possible` with
+  the assumption stated. The list of values comes from the planned scope, not a
+  survey of protocols, so some protocols fall under `other`. There are no values
+  for pooled-population sequencing, spike-in designs or virus-particle
+  enrichment, and native nanopore methylation is declared `shotgun`, so
+  methylation is not offered for it. QC limits and verdicts do not depend on the
+  library (a declared ATAC or small-RNA library may be judged by limits made for
+  other libraries; very short reads are called index reads), and a declared
+  `marker_gene` is not yet exempt from the amplicon exemptions (declare
+  `sample_type = amplicon` too). With the contamination screen off the reads
+  cannot contradict `marker_gene` or `viral_amplicon` at all, and small
+  eukaryotes are still sent to the bacterial assembler, though only as
+  `possible`. Fragmented one-organism marker-gene amplicons can still be flagged
+  as contradicting `marker_gene` when the composition calls them an isolate at
+  high confidence. The wrong routes were tested with made-up triage results,
+  not real reads, and the claims of each nf-core pipeline about the libraries it
+  accepts were not checked against its documentation. These rules are new and
+  were not part of any validation round.
 
 - **Platforms:** PacBio CLR, Ion Torrent, Ultima and older platforms are not
   QC'd. Without read names, an MGI or Element run can only be called a

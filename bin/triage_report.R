@@ -66,6 +66,8 @@ d <- d[match(screen$sample, d$sample), ]   # keep samplesheet order
 if (!"declared_molecule" %in% names(d)) d$declared_molecule <- NA_character_
 if (!"declared_library" %in% names(d))  d$declared_library  <- NA_character_
 if (!"declared_target" %in% names(d))   d$declared_target   <- NA_character_
+if (!"library_source" %in% names(d))    d$library_source    <- NA_character_   # W86: "run" when --library filled a blank
+if (!"molecule_source" %in% names(d))   d$molecule_source   <- NA_character_
 if (!"declared_genome_size" %in% names(d)) d$declared_genome_size <- NA_character_
 # BAM input (D55): with no platform in the samplesheet, the workflow may take
 # one from the BAM header (@RG PL); it is then the declared platform here too.
@@ -547,7 +549,12 @@ amp_judged        <- vapply(ty, `[[`, TRUE, "amplicon_judged")
 # A declared amplicon is never contradicted when the reads cannot show
 # whether they are an amplicon (long reads, too few reads): a nanopore 16S
 # amplicon of a community would otherwise look like a "metagenome".
-declared_t <- ifelse(d$declared_type %in% c("isolate", "metagenome", "amplicon"), d$declared_type, NA)
+# W86: a declared marker_gene or viral_amplicon library is a declared amplicon
+# for this comparison, so the reads' own composition call can contradict it
+# (isolate or metagenome, HIGH confidence); random read starts alone never do.
+LIB_AMPLICON <- c("marker_gene", "viral_amplicon")
+declared_t <- ifelse(d$declared_type %in% c("isolate", "metagenome", "amplicon"), d$declared_type,
+                     ifelse(d$declared_library %in% LIB_AMPLICON, "amplicon", NA))
 type_conflict <- !is.na(declared_t) & d$type_confidence == "high" & d$detected_type != declared_t &
                  !(declared_t == "amplicon" & !amp_judged)
 d$detection_flags[type_conflict] <- ifelse(is.na(d$detection_flags[type_conflict]), "TYPE_CONTRADICTS",
@@ -557,6 +564,73 @@ d$ceiling[lift] <- "WARN"
 d$verdict_reason[type_conflict] <- paste(d$verdict_reason[type_conflict],
   sprintf("The samplesheet says %s, but the reads look like %s (%s) Review this sample.",
           declared_t[type_conflict], d$detected_type[type_conflict], d$type_reason[type_conflict]))
+
+# 3a'. Declared library (W86) ------------------------------------------------------
+# WHAT IT DOES  (1) Checks the declared `library` against what the reads show,
+#               BEFORE the type is replaced below (the comparison needs the
+#               reads' own call). A contradiction writes library_contradiction,
+#               flags LIBRARY_CONTRADICTS, and caps PASS at WARN (as
+#               TYPE_CONTRADICTS does); recommend.R then suggests nothing.
+#               (2) For every declared value except shotgun, the type call is
+#               replaced with "uncertain" (isolate / metagenome / amplicon is
+#               judged only for ordinary shotgun libraries; a bisulfite
+#               library already is, D93) and type_code is set to
+#               library_not_shotgun, so seq-resistome leaves the sample out:
+#               this code wins before the screen_off_not_amplicon line.
+#               Blank library: nothing here changes anything.
+LIB_PLAIN <- c(shotgun = "an ordinary shotgun library", marker_gene = "a marker-gene amplicon library",
+               viral_amplicon = "a tiled viral amplicon library", bisulfite = "a bisulfite / EM-seq methylation library",
+               single_cell_rna = "a single-cell RNA library")
+lib_name <- function(l) if (l %in% names(LIB_PLAIN)) LIB_PLAIN[[l]] else sprintf("a '%s' library", l)
+library_contradiction <- function(i) {
+  l <- d$declared_library[i]; if (is.na(l)) return("")
+  fl <- if (is.na(d$detection_flags[i])) character(0) else strsplit(d$detection_flags[i], ",")[[1]]
+  pre <- sprintf("Declared %s, but ", lib_name(l))
+  if (l == "shotgun") {
+    if ("BARCODE_READ" %in% fl) return(paste0(pre, "the reads have a cell-barcode read (a single-cell library). Declare library = single_cell_rna, or the kind it is."))
+    if ("BISULFITE" %in% fl)    return(paste0(pre, "bisulfite conversion is visible in the reads. Declare library = bisulfite."))
+    if (d$declared_type[i] %in% "amplicon") return(paste0(pre, "sample_type says amplicon. One of the two is wrong."))
+    if (d$detected_type[i] == "amplicon" && d$type_confidence[i] == "high")
+      return(paste0(pre, "the reads look like an amplicon library (", d$type_reason[i], ")",
+                    if (is.na(d$declared_molecule[i])) " If this is RNA, declare molecule = rna: RNA reads also start unevenly." else ""))
+  }
+  if (l %in% LIB_AMPLICON) {
+    if (d$declared_type[i] %in% c("isolate", "metagenome")) return(paste0(pre, "sample_type says ", d$declared_type[i], ". One of the two is wrong."))
+    if (type_conflict[i]) return(paste0(pre, "the reads look like ", d$detected_type[i], " with high confidence (", d$type_reason[i], ")"))
+    if (l == "marker_gene" && SCREEN_ON && d$route[i] %in% QC_ROUTES) {
+      vf <- contamination(qc[qc$sample == d$sample[i], ], d$route[i], d$declared_target[i])$viral_fraction
+      if (!is.null(vf) && !is.na(vf) && vf >= TYPE_VIRAL_DOMINANT)
+        return(paste0(pre, sprintf("%.0f%% of classified reads are viral. Declare library = viral_amplicon, or check the sample.", 100 * vf)))
+    }
+  }
+  # A declared kind that clashes with a library structure seen in the reads (user, 2026-12-15):
+  # the reads' flag and the declaration cannot both be right, so no analysis is suggested.
+  # Only the five kinds that have an analysis: the others (spatial, antibody or guide barcodes,
+  # bisulfite capture or amplicon, `other`) legitimately carry these structures.
+  analysed <- c("shotgun", "marker_gene", "viral_amplicon", "single_cell_rna", "bisulfite")
+  if (l %in% analysed && l != "single_cell_rna" && "BARCODE_READ" %in% fl)
+    return(paste0(pre, "the reads have a cell-barcode read (a single-cell library)."))
+  if (l %in% setdiff(analysed, c("shotgun", "bisulfite")) && "BISULFITE" %in% fl)
+    return(paste0(pre, "bisulfite conversion is visible in the reads. Declare library = bisulfite, or check the sample."))
+  ""
+}
+d$library_contradiction <- vapply(seq_len(nrow(d)), library_contradiction, "")
+lib_bad <- nzchar(d$library_contradiction)
+d$detection_flags[lib_bad] <- ifelse(is.na(d$detection_flags[lib_bad]), "LIBRARY_CONTRADICTS", paste0(d$detection_flags[lib_bad], ",LIBRARY_CONTRADICTS"))
+d$ceiling[lib_bad & d$ceiling == "PASS"] <- "WARN"
+d$verdict_reason[lib_bad] <- paste(d$verdict_reason[lib_bad], d$library_contradiction[lib_bad], "Review this sample.")
+not_shotgun <- !is.na(d$declared_library) & d$declared_library != "shotgun"
+override <- not_shotgun & d$declared_library != "bisulfite"
+for (i in which(override)) {
+  if (d$route[i] %in% QC_ROUTES && !(d$declared_library[i] == "single_cell_rna" && grepl("single-cell library", d$type_reason[i]))) {
+    d$type_reason[i] <- sprintf("Declared %s: isolate, metagenome or amplicon is judged only for ordinary shotgun libraries.%s", lib_name(d$declared_library[i]),
+                                if (d$detected_type[i] == "uncertain") "" else sprintf(" (From the reads alone: %s, %s confidence.)", d$detected_type[i], d$type_confidence[i]))
+  }
+  d$detected_type[i] <- "uncertain"; d$type_confidence[i] <- "uncertain"
+}
+# Declared bisulfite keeps its text, type and code exactly as before (D93; its
+# code was already empty, so seq-resistome already leaves it out).
+d$type_code[override] <- "library_not_shotgun"
 
 
 # 3b'. Genome size and depth of coverage (D80) -------------------------------------
@@ -810,7 +884,8 @@ cols <- c("sample", "verdict", "verdict_reason", "qc_result", "qc_findings", "hi
           "declared_platform", "declared_platform_raw", "detected_platform", "detected_layout",
           "confidence", "route", "routed_by", "n_files", "n_reads", "declared_type",
           "declared_molecule", "declared_library", "n_flags", "flags", "detection_flags", "reasons",
-          "detected_type", "type_confidence", "type_reason", "declared_target", "type_code")
+          "detected_type", "type_confidence", "type_reason", "declared_target", "type_code",
+          "library_source", "molecule_source", "library_contradiction")
 write.table(d[, cols], paste0(prefix, "_summary.tsv"), sep = "\t", quote = FALSE, row.names = FALSE, na = "")
 write.table(metrics[, setdiff(names(metrics), "gi")], paste0(prefix, "_metrics.tsv"), sep = "\t", quote = FALSE, row.names = FALSE, na = "")
 write.table(pathogens, paste0(prefix, "_pathogens.tsv"), sep = "\t", quote = FALSE, row.names = FALSE, na = "")
@@ -894,7 +969,9 @@ md <- c(
     paste0("- Detection (", show(d$confidence[i]), " confidence): ", show(d$reasons[i])),
     if (!SCREEN_ON && d$route[i] %in% QC_ROUTES) "- Contamination: not screened (no Kraken2 database was given).",
     if (!is.na(d$detection_flags[i])) paste0("- Detection flags: ", gsub(",", ", ", d$detection_flags[i], fixed = TRUE)),
-    if (d$declared_library[i] %in% "bisulfite") "- Declared library: bisulfite / EM-seq (methylation)",
+    if (!is.na(d$declared_library[i])) sprintf("- Declared library: %s%s", d$declared_library[i],
+                                              if (d$library_source[i] %in% "run") " (declared for the whole run with --library)" else ""),
+    if (d$molecule_source[i] %in% "run") sprintf("- Molecule: %s (declared for the whole run with --molecule)", d$declared_molecule[i]),
     sprintf("- Sample type (from the reads): %s%s. %s", d$detected_type[i],
             if (d$type_confidence[i] %in% c("high", "medium")) sprintf(", %s confidence", d$type_confidence[i]) else "",
             d$type_reason[i]),

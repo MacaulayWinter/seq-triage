@@ -272,6 +272,85 @@ cases <- list(
   # D60: a medium call contradicting the declaration is not routed.
   list(id = "CONTRADICTED_MEDIUM", route = "unrouted", routed_by = "contradicted", declared = "ont",
        detected = "illumina", confidence = "medium", verdict = "UNCERTAIN"),
+  # W86 (declared libraries). Report: every declared value except shotgun gives type
+  # "uncertain" with code library_not_shotgun, AFTER the reads' own call has been
+  # compared with the declaration; contradictions cap PASS at WARN.
+  list(id = "LIB_SHOTGUN_META",    route = "illumina", start = 0.01, type = "metagenome", library = "shotgun", verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_code = "screen_off_not_amplicon", expect_noflag = "LIBRARY_CONTRADICTS"),
+  list(id = "LIB_ATAC",            route = "illumina", start = 0.01, type = "metagenome", library = "atac", verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_code = "library_not_shotgun", expect_noflag = "LIBRARY_CONTRADICTS"),
+  list(id = "LIB_ATAC_SCREEN_META", route = "illumina", start = 0.01, type = "metagenome", library = "atac", screen = TRUE, kraken = META,
+       verdict = "PASS", expect_type = "uncertain uncertain", expect_code = "library_not_shotgun"),
+  list(id = "LIB_TNSEQ_SCREEN_ISOLATE", route = "illumina", start = 0.01, type = "isolate", library = "tnseq", screen = TRUE, verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_code = "library_not_shotgun"),
+  list(id = "LIB_OTHER",           route = "illumina", start = 0.01, type = "metagenome", library = "other", verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_code = "library_not_shotgun"),
+  list(id = "LIB_CAPTURE_ONT",     route = "ont", type = "metagenome", library = "capture", verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_code = "library_not_shotgun"),
+  # marker_gene / viral_amplicon: consistent when the reads do not call isolate or metagenome HIGH.
+  list(id = "LIB_MARKER_AMPLICON_READS", route = "illumina", start = 0.30, library = "marker_gene", verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_code = "library_not_shotgun", expect_noflag = "CONTRADICTS"),
+  list(id = "LIB_MARKER_NOSCREEN_RANDOM", route = "illumina", start = 0.01, library = "marker_gene", verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_code = "library_not_shotgun", expect_noflag = "CONTRADICTS"),  # screen off: the reads cannot contradict it
+  list(id = "LIB_VIRAL_FRAGMENTED", route = "illumina", start = 0.03, library = "viral_amplicon", screen = TRUE, kraken = VIRUS, verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_code = "library_not_shotgun", expect_noflag = "CONTRADICTS"),  # must NOT contradict (D67, COVIDSeq-like)
+  list(id = "LIB_MARKER_SAYS_ISOLATE", route = "illumina", start = 0.30, library = "marker_gene", type = "isolate", verdict = "WARN",
+       expect_type = "uncertain uncertain", expect_code = "library_not_shotgun", expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "marker-gene"),
+  list(id = "LIB_VIRAL_SAYS_META", route = "illumina", start = 0.30, library = "viral_amplicon", type = "metagenome", verdict = "WARN",
+       expect_type = "uncertain uncertain", expect_code = "library_not_shotgun", expect_flag = "LIBRARY_CONTRADICTS"),
+  list(id = "LIB_MARKER_READS_ISOLATE_HIGH", route = "illumina", start = 0.01, library = "marker_gene", screen = TRUE, verdict = "WARN",
+       expect_type = "uncertain uncertain", expect_code = "library_not_shotgun", expect_flag = "LIBRARY_CONTRADICTS",
+       expect_contradiction = "high confidence"),   # composition calls isolate HIGH: treated as a declared amplicon (TYPE_CONTRADICTS is flagged too)
+  list(id = "LIB_MARKER_MOSTLY_VIRAL", route = "illumina", start = 0.30, library = "marker_gene", screen = TRUE, kraken = VIRUS, verdict = "WARN",
+       expect_type = "uncertain uncertain", expect_code = "library_not_shotgun", expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "viral"),
+  # shotgun contradicted by the reads or by sample_type.
+  list(id = "LIB_SHOTGUN_BARCODE", route = "illumina", library = "shotgun", flags = "BARCODE_READ", verdict = "WARN",
+       expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "cell-barcode"),
+  list(id = "LIB_SHOTGUN_BISULFITE_SEEN", route = "illumina", library = "shotgun", flags = "BISULFITE", verdict = "WARN",
+       expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "bisulfite"),
+  list(id = "LIB_SHOTGUN_AMPLICON_READS", route = "illumina", start = 0.30, library = "shotgun", verdict = "WARN",
+       expect_type = "amplicon high", expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "declare molecule", hint = TRUE),   # molecule blank: RNA hint
+  list(id = "LIB_SHOTGUN_AMPLICON_READS_DNA", route = "illumina", start = 0.30, library = "shotgun", molecule = "dna", verdict = "WARN",
+       expect_type = "amplicon high", expect_flag = "LIBRARY_CONTRADICTS", expect_lacks = "declare molecule", hint = TRUE),
+  list(id = "LIB_SHOTGUN_AMPLICON_RNA", route = "illumina", start = 0.30, library = "shotgun", molecule = "rna", verdict = "PASS",
+       expect_type = "amplicon medium", expect_noflag = "LIBRARY_CONTRADICTS"),   # RNA reads start unevenly (D85): not proof
+  list(id = "LIB_SHOTGUN_SAYS_AMPLICON", route = "illumina", start = 0.01, library = "shotgun", type = "amplicon", verdict = "WARN",
+       expect_code = "screen_off_not_amplicon", expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "amplicon"),
+  # bisulfite and single_cell_rna.
+  list(id = "LIB_BISULFITE_DECLARED", route = "illumina", start = 0.01, library = "bisulfite", verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_noflag = "LIBRARY_CONTRADICTS"),
+  list(id = "LIB_BISULFITE_BARCODE", route = "illumina", library = "bisulfite", flags = "BARCODE_READ", verdict = "WARN",
+       expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "cell-barcode"),
+  # a declared library that clashes with a barcode or bisulfite flag in the reads is a contradiction (user, 2026-12-15)
+  list(id = "LIB_MARKER_BISULFITE", route = "illumina", start = 0.30, library = "marker_gene", flags = "BISULFITE", verdict = "WARN",
+       expect_code = "library_not_shotgun", expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "bisulfite conversion"),
+  list(id = "LIB_MARKER_BARCODE", route = "illumina", start = 0.30, library = "marker_gene", flags = "BARCODE_READ", verdict = "WARN",
+       expect_code = "library_not_shotgun", expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "cell-barcode"),
+  list(id = "LIB_VIRAL_BISULFITE", route = "illumina", start = 0.30, library = "viral_amplicon", flags = "BISULFITE", verdict = "WARN",
+       expect_code = "library_not_shotgun", expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "bisulfite conversion"),
+  list(id = "LIB_SCRNA_BISULFITE", route = "illumina", library = "single_cell_rna", flags = "BARCODE_READ,BISULFITE", verdict = "WARN",
+       expect_code = "library_not_shotgun", expect_flag = "LIBRARY_CONTRADICTS", expect_contradiction = "bisulfite conversion"),
+  list(id = "LIB_SPATIAL_BARCODE_READ", route = "illumina", start = 0.01, library = "spatial", flags = "BARCODE_READ", verdict = "PASS",
+       expect_code = "library_not_shotgun", expect_noflag = "LIBRARY_CONTRADICTS"),   # refused values: the structure is expected or unknown, never a clash
+  list(id = "LIB_SINGLE_CELL_OTHER_BARCODE_READ", route = "illumina", start = 0.01, library = "single_cell_other", flags = "BARCODE_READ", verdict = "PASS",
+       expect_code = "library_not_shotgun", expect_noflag = "LIBRARY_CONTRADICTS"),   # refused values: the structure is expected or unknown, never a clash
+  list(id = "LIB_OTHER_BARCODE_READ", route = "illumina", start = 0.01, library = "other", flags = "BARCODE_READ", verdict = "PASS",
+       expect_code = "library_not_shotgun", expect_noflag = "LIBRARY_CONTRADICTS"),   # refused values: the structure is expected or unknown, never a clash
+  list(id = "LIB_CAPTURE_BISULFITE", route = "illumina", start = 0.01, library = "capture", flags = "BISULFITE", verdict = "PASS",
+       expect_code = "library_not_shotgun", expect_noflag = "LIBRARY_CONTRADICTS"),   # refused values: the structure is expected or unknown, never a clash
+  list(id = "LIB_TARGETED_AMPLICON_BISULFITE", route = "illumina", start = 0.01, library = "targeted_amplicon", flags = "BISULFITE", verdict = "PASS",
+       expect_code = "library_not_shotgun", expect_noflag = "LIBRARY_CONTRADICTS"),   # refused values: the structure is expected or unknown, never a clash
+  list(id = "LIB_OTHER_BISULFITE", route = "illumina", start = 0.01, library = "other", flags = "BISULFITE", verdict = "PASS",
+       expect_code = "library_not_shotgun", expect_noflag = "LIBRARY_CONTRADICTS"),   # refused values: the structure is expected or unknown, never a clash
+  list(id = "LIB_BISULFITE_AND_SEEN", route = "illumina", library = "bisulfite", flags = "BISULFITE", verdict = "PASS",
+       expect_noflag = "LIBRARY_CONTRADICTS"),   # declared and seen: agree
+  list(id = "LIB_SCRNA", route = "illumina", library = "single_cell_rna", flags = "BARCODE_READ", verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_code = "library_not_shotgun", expect_noflag = "CONTRADICTS"),
+  # run-wide: the screen says where the value came from; the report says so.
+  list(id = "LIB_RUNWIDE", route = "illumina", start = 0.01, type = "metagenome", library = "shotgun", lib_source = "run", mol_source = "run",
+       molecule = "dna", verdict = "PASS", expect_type = "uncertain uncertain", expect_code = "screen_off_not_amplicon", expect_whole_run = TRUE),
+  list(id = "LIB_ROW", route = "illumina", start = 0.01, type = "metagenome", library = "shotgun", lib_source = "row", verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_code = "screen_off_not_amplicon", expect_whole_run = FALSE),
   # Samplesheet and header disagree: two metadata sources conflict, no PASS.
   list(id = "BAM_HEADER_DISAGREES", route = "illumina", flags = "BAM_HEADER_DISAGREES", verdict = "WARN")
 )
@@ -285,6 +364,7 @@ build <- function(cases, dir) {
       declared_type = if (is.null(cs$type)) NA else cs$type,
       declared_molecule = if (is.null(cs$molecule)) NA else cs$molecule,
       declared_library = if (is.null(cs$library)) NA else cs$library, n_flags = "0", flags = NA,
+      library_source = if (is.null(cs$lib_source)) NA else cs$lib_source, molecule_source = if (is.null(cs$mol_source)) NA else cs$mol_source,
       declared_target = if (is.null(cs$target)) NA else cs$target,
       declared_genome_size = if (is.null(cs$gsize)) NA else cs$gsize)
     samples[[cs$id]] <- data.frame(sample = cs$id, single_end = "false", n_files = "1", n_reads = "1000",
@@ -334,9 +414,9 @@ build <- function(cases, dir) {
   write_tsv(do.call(rbind, qc),      file.path(dir, "qc.tsv"))
 }
 
-run_report <- function(dir) {
-  system2("Rscript", c("--vanilla", "bin/triage_report.R", file.path(dir, "screen.tsv"), file.path(dir, "samples.tsv"),
-                       "assets/metric_guide.tsv", file.path(dir, "qc.tsv"), "assets/species_groups.tsv", file.path(dir, "out"),
+run_report <- function(dir, script = "bin/triage_report.R", prefix = "out") {
+  system2("Rscript", c("--vanilla", script, file.path(dir, "screen.tsv"), file.path(dir, "samples.tsv"),
+                       "assets/metric_guide.tsv", file.path(dir, "qc.tsv"), "assets/species_groups.tsv", file.path(dir, prefix),
                        "assets/species_genome_size.tsv"),
           stdout = FALSE, stderr = FALSE)
 }
@@ -346,8 +426,9 @@ run_report <- function(dir) {
 # kinds cannot share one report).
 screened <- vapply(cases, function(cs) isTRUE(cs$screen), TRUE)
 summ <- mets <- NULL
+run_dirs <- character(0)
 for (part in list(cases[!screened], cases[screened])) {
-  d <- tempfile("run_", tmpdir = tmp); dir.create(d)
+  d <- tempfile("run_", tmpdir = tmp); dir.create(d); run_dirs <- c(run_dirs, d)
   build(part, d)
   status <- run_report(d)
   if (status != 0) stop("triage_report.R exited with status ", status)
@@ -375,12 +456,60 @@ res <- do.call(rbind, lapply(cases, function(cs) {
   # D101: every case's type_code is checked; empty unless the case expects one.
   got_code <- if (is.na(r$type_code)) "" else r$type_code
   ok <- ok && got_code == (if (is.null(cs$expect_code)) "" else cs$expect_code)
+  # W86: flags that must be ABSENT, the contradiction text, and "declared for the whole run".
+  fl <- ifelse(is.na(r$detection_flags), "", r$detection_flags)
+  if (!is.null(cs$expect_noflag)) { bad <- grepl(cs$expect_noflag, fl); ok <- ok && !bad; if (bad) got_f <- paste(got_f, "UNEXPECTED", cs$expect_noflag) }
+  lc <- if ("library_contradiction" %in% names(r) && !is.na(r$library_contradiction)) r$library_contradiction else ""
+  if (!is.null(cs$expect_flag) && grepl("LIBRARY", cs$expect_flag)) ok <- ok && nzchar(lc) && grepl("Review", r$verdict_reason)
+  if (is.null(cs$expect_flag) || !grepl("LIBRARY", cs$expect_flag)) ok <- ok && !nzchar(lc)
+  if (!is.null(cs$expect_contradiction)) ok <- ok && grepl(cs$expect_contradiction, lc, fixed = TRUE)
+  if (!is.null(cs$expect_lacks)) ok <- ok && !grepl(cs$expect_lacks, lc, fixed = TRUE)
+  if (!is.null(cs$expect_whole_run)) {
+    md <- readLines(file.path(run_dirs[1 + isTRUE(cs$screen)], "out_summary.md"))
+    st <- grep(sprintf("^### %s: ", cs$id), md); en <- grep("^### |^## ", md); en <- min(en[en > st])
+    sec <- paste(md[st:(en - 1)], collapse = "\n")
+    ok <- ok && identical(grepl("declared for the whole run", sec), cs$expect_whole_run) && identical(r$library_source, if (cs$expect_whole_run) "run" else "row")
+  }
   got_f <- paste(got_f, got_code)
   data.frame(case = cs$id, got = paste(got_v, got_c, if (got_h) "+hint" else "", got_t, got_f),
              expected = paste(cs$verdict, exp_c, if (isTRUE(cs$hint)) "+hint" else "", if (is.null(cs$expect_type)) "" else cs$expect_type,
                               if (is.null(cs$expect_flag)) "" else cs$expect_flag),
              result = if (ok) "PASS" else "FAIL")
 }))
+
+# W86 identity: samples where NOTHING should change (library blank, shotgun, or
+# bisulfite, without a contradiction) must get exactly the report the code before
+# the library work (commit 3000ce2) gave: every old column of the summary and every
+# metric row. Needs git history; without it the check is reported as NOT RUN.
+OLD_COMMIT <- "3000ce2"
+# OLD_REPORT = a file holding that version (CI writes it with `git show`, because git
+# is not usable inside the R image); otherwise this asks git itself.
+old_src <- if (nzchar(Sys.getenv("OLD_REPORT")) && file.exists(Sys.getenv("OLD_REPORT"))) readLines(Sys.getenv("OLD_REPORT")) else
+  tryCatch(suppressWarnings(system2("git", c("show", sprintf("%s:bin/triage_report.R", OLD_COMMIT)), stdout = TRUE, stderr = FALSE)),
+           error = function(e) character(0))
+if (length(old_src) > 100 && is.null(attr(old_src, "status"))) {
+  old_script <- file.path(tmp, "triage_report_old.R"); writeLines(old_src, old_script)
+  unchanged <- vapply(cases, function(cs) !startsWith(cs$id, "LIB_") || cs$id %in%
+                        c("LIB_SHOTGUN_META", "LIB_BISULFITE_DECLARED", "LIB_RUNWIDE", "LIB_ROW", "LIB_SHOTGUN_AMPLICON_RNA"), TRUE)
+  ids <- vapply(cases[unchanged], `[[`, "", "id")
+  old_s <- old_m <- NULL
+  for (d in run_dirs) {
+    if (run_report(d, script = old_script, prefix = "old") != 0) stop("the old report script failed on the new inputs")
+    old_s <- rbind(old_s, read.delim(file.path(d, "old_summary.tsv"), colClasses = "character", na.strings = ""))
+    old_m <- rbind(old_m, read.delim(file.path(d, "old_metrics.tsv"), colClasses = "character", na.strings = ""))
+  }
+  cmp <- function(a, b) identical(a, b)
+  a <- old_s[match(ids, old_s$sample), ]; b <- summ[match(ids, summ$sample), names(old_s)]
+  rownames(a) <- rownames(b) <- NULL
+  res <- rbind(res, data.frame(case = sprintf("IDENTITY_SUMMARY_OLD_VS_NEW (%d samples)", length(ids)),
+                               got = paste(names(a)[!vapply(names(a), function(n) cmp(a[[n]], b[[n]]), TRUE)], collapse = ",") , expected = "", result = ""))
+  mo <- old_m[old_m$sample %in% ids, ]; mn <- mets[mets$sample %in% ids, names(old_m)]
+  rownames(mo) <- rownames(mn) <- NULL
+  res <- rbind(res, data.frame(case = sprintf("IDENTITY_METRICS_OLD_VS_NEW (%d rows)", nrow(mo)), got = as.character(cmp(mo, mn)), expected = "TRUE", result = ""))
+  res$result[startsWith(res$case, "IDENTITY_")] <- ifelse(res$got[startsWith(res$case, "IDENTITY_")] == res$expected[startsWith(res$case, "IDENTITY_")], "PASS", "FAIL")
+} else {
+  cat("NOT RUN: the old-versus-new report identity check needs git history (commit", OLD_COMMIT, "not available).\n")
+}
 
 # Gate: a sample routed to QC with no QC numbers must stop the report.
 gate <- file.path(tmp, "gate"); dir.create(gate)

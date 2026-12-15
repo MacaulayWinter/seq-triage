@@ -12,6 +12,9 @@ nextflow_process {
             process {
                 """
                 input[0] = file("${projectDir}/tests/screen_metadata/samplesheet.csv", checkIfExists: true)
+                input[1] = file("${projectDir}/assets/library_types.tsv", checkIfExists: true)
+                input[2] = ''
+                input[3] = ''
                 """
             }
         }

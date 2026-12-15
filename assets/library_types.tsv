@@ -1,0 +1,20 @@
+value	synonyms	plain_name	analysis	sets	meaning
+shotgun		an ordinary shotgun library	yes		Random fragments: genome, metagenome, RNA-seq, metatranscriptome. sample_type and molecule still say which.
+marker_gene		a marker-gene amplicon library	yes	amplicon	Amplicon of a marker gene (16S, 18S, ITS or similar).
+viral_amplicon		a tiled viral amplicon library	yes	amplicon	Tiled amplicons covering a virus genome.
+single_cell_rna		a single-cell RNA library	yes	single_cell	Single-cell RNA with cell barcodes (droplet, 10x-like).
+bisulfite	bisulphite,wgbs,rrbs,pbat,em-seq,emseq,methylation	a bisulfite or EM-seq methylation library	yes	methylation	Methylation library (WGBS, RRBS, PBAT, EM-seq).
+targeted_amplicon		a targeted amplicon library (gene panel, single gene, CRISPR editing check)	none		Gene panel, single gene, CRISPR editing check.
+crispr_screen		a CRISPR screen (guide RNA counting)	none		Guide RNA counting.
+exome		an exome-capture library	none		Whole-exome capture. Refused for v1 (design decision 8): the exome route would need its own test.
+capture		a hybrid-capture or enrichment library	none		Any other hybrid-capture or enrichment library.
+atac		an ATAC-seq library	none		ATAC-seq.
+chip		a ChIP-seq, CUT&RUN or CUT&Tag library	none		ChIP-seq, CUT&RUN, CUT&Tag.
+hic		a Hi-C (proximity-ligation) library	none		Hi-C and other proximity ligation.
+tnseq		a transposon-insertion sequencing library	none		Transposon insertion sequencing.
+small_rna		a small-RNA library	none		Small RNA.
+trna		a tRNA-sequencing library	none		tRNA sequencing.
+ribo_seq		a ribosome-profiling library	none		Ribosome profiling.
+single_cell_other		a single-cell library of another kind (plate-based, ATAC, genome, antibody or guide barcodes)	none		Plate-based single-cell, single-cell ATAC or genome, antibody or guide barcodes.
+spatial		a spatial-transcriptomics library	none		Spatial transcriptomics.
+other		a library of another kind	none		Anything else. Triage answers "no suitable analysis set up".

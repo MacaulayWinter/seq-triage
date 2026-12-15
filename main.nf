@@ -17,6 +17,25 @@ def declaredValue(v) {
     return (v == null || v == []) ? null : v.toString().trim().toLowerCase()
 }
 
+// W86: true for a blank cell or one of the "not declared" tokens (NA, none, ...).
+def emptyDeclaration(v) {
+    def x = declaredValue(v)
+    return x == null || x == '' || (x in ['na', 'n/a', 'nan', 'null', 'none', 'missing', '.', '-', '--'])
+}
+
+// W86: a run-wide --library must be one of assets/library_types.tsv (or a
+// synonym), so a typing mistake stops the run before anything is read, as a
+// misspelt value on a row does.
+def checkRunwide() {
+    if (params.library) {
+        def lines = file(params.library_types, checkIfExists: true).readLines().drop(1).collect { l -> l.split('\t', -1) }
+        def known = lines.collectMany { c -> [ c[0] ] + (c[1] ? c[1].split(',').toList() : []) }
+        if (!(params.library.toString().trim().toLowerCase() in known)) {
+            error("--library ${params.library} is not a library this pipeline knows. Use one of: ${lines.collect { c -> c[0] }.join(', ')} (use `other` for a library that is not listed; assets/library_types.tsv).")
+        }
+    }
+}
+
 // D95: study metadata columns are accepted (nf-schema's own check of unknown
 // headers is off), but a header that looks like a pipeline column stops the
 // run, so a typo can never be silently treated as something else (D19: a
@@ -90,6 +109,14 @@ def dirFastqs(dir) {
 // lane or file, so a one-file sample's meta (and its cache) is unchanged.
 def sampleFromRows(List rs) {
     def meta  = rs[0][0].collectEntries { k, v -> [ k, v == [] ? null : v ] }
+    // W86: --library and --molecule fill BLANK rows only (an empty token such as
+    // NA counts as blank); the metadata screen records the same fill, with its
+    // source, for the report. No default exists anywhere.
+    [ declared_library: params.library, declared_molecule: params.molecule ].each { key, runwide ->
+        if (runwide && emptyDeclaration(meta[key])) {
+            meta[key] = runwide.toString().trim().toLowerCase()
+        }
+    }
     def first = rs[0]
     if (first[3]) {
         return [ meta + [ single_end: false, input_format: 'bam' ], [ first[3] ] ]
@@ -183,6 +210,7 @@ workflow {
     if (study_cols) {
         log.info "Study metadata columns (carried through, not used for QC): ${study_cols.join(', ')}"
     }
+    checkRunwide()
     def rows = samplesheetToList(params.input, "${projectDir}/assets/schema_input.json")
     def same_mates = rows.findAll { _meta, r1, r2, _bam, _dir, _target, _gsize, _group -> r2 && r1 == r2 }
     if (same_mates) {
