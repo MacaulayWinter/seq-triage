@@ -459,8 +459,11 @@ res <- do.call(rbind, lapply(cases, function(cs) {
 # the library work (commit 3000ce2) gave: every old column of the summary and every
 # metric row. Needs git history; without it the check is reported as NOT RUN.
 OLD_COMMIT <- "3000ce2"
-old_src <- tryCatch(suppressWarnings(system2("git", c("show", sprintf("%s:bin/triage_report.R", OLD_COMMIT)), stdout = TRUE, stderr = FALSE)),
-                    error = function(e) character(0))
+# OLD_REPORT = a file holding that version (CI writes it with `git show`, because git
+# is not usable inside the R image); otherwise this asks git itself.
+old_src <- if (nzchar(Sys.getenv("OLD_REPORT")) && file.exists(Sys.getenv("OLD_REPORT"))) readLines(Sys.getenv("OLD_REPORT")) else
+  tryCatch(suppressWarnings(system2("git", c("show", sprintf("%s:bin/triage_report.R", OLD_COMMIT)), stdout = TRUE, stderr = FALSE)),
+           error = function(e) character(0))
 if (length(old_src) > 100 && is.null(attr(old_src, "status"))) {
   old_script <- file.path(tmp, "triage_report_old.R"); writeLines(old_src, old_script)
   unchanged <- vapply(cases, function(cs) !startsWith(cs$id, "LIB_") || cs$id %in%

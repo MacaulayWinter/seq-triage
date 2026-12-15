@@ -16,6 +16,7 @@ process RECOMMEND {
     path metrics      // triage_metrics.tsv
     path samplesheet  // the user's samplesheet, as given
     path pipelines    // assets/downstream_pipelines.tsv or the user's own
+    path library_types // assets/library_types.tsv: the accepted `library` values (W86)
 
     output:
     path 'recommendations', emit: dir
@@ -23,6 +24,6 @@ process RECOMMEND {
 
     script:
     """
-    recommend.R ${summary} ${metrics} ${samplesheet} ${pipelines} recommendations
+    recommend.R ${summary} ${metrics} ${samplesheet} ${pipelines} recommendations ${library_types}
     """
 }

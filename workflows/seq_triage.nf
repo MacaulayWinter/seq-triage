@@ -624,7 +624,7 @@ workflow SEQ_TRIAGE {
 
     // 7b. Next pipeline for each ready sample (D66), with a ready-to-run
     //     samplesheet and params file in that pipeline's own format.
-    RECOMMEND(TRIAGE_REPORT.out.tsv, TRIAGE_REPORT.out.metrics, samplesheet, file(params.downstream_pipelines))
+    RECOMMEND(TRIAGE_REPORT.out.tsv, TRIAGE_REPORT.out.metrics, samplesheet, file(params.downstream_pipelines), file(params.library_types))
 
     // 8. Software versions actually used (reproducibility layer 4): every
     //    module reports [process, tool, version] to the 'versions' topic.

@@ -8,6 +8,21 @@ All notable changes to seq-triage. Versions follow
 
 ### Added
 
+- Declared library protocols (W86, D102): `library` takes `shotgun`,
+  `marker_gene`, `viral_amplicon`, `single_cell_rna`, `bisulfite`, 14 values
+  with no analysis set up (`atac`, `exome`, `other`, ...), all listed in
+  `assets/library_types.tsv`. A value with no analysis answers "no suitable
+  analysis set up"; a declaration the reads contradict gets no suggestion
+  (`LIBRARY_CONTRADICTS`, at most WARN); blank `library` (and blank `molecule`
+  where it matters) shows nothing `ready`, except bisulfite seen in the reads;
+  a bacterial genome is assumed only when a screen result shows bacteria, and
+  never above 20 Mb; reads written with U are taken as RNA. New `--library` and
+  `--molecule` fill blank rows only, with no default. Every declared library
+  except `shotgun` gets sample type `uncertain` and `type_code =
+  library_not_shotgun`, so seq-resistome leaves it out. **The test profile
+  declares no library, so its analysis menu now shows no `ready`.** Verdicts and
+  QC limits are unchanged; an old-versus-new report test shows blank-library,
+  shotgun and bisulfite samples get an identical report.
 - `triage_summary.tsv` column `type_code`: `screen_off_not_amplicon` when no
   contamination screen ran and the reads rule out an amplicon library, so a
   downstream pipeline can act on it without reading free text. Verdicts, sample
