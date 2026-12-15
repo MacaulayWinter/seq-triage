@@ -18,15 +18,28 @@
 #               are adapted from the author's R_Bible (Parts 01 and 23).
 #               Base R only, so the container needs nothing but R.
 #
+# LIBRARY       The accepted `library` values (and their synonyms) are read
+#               from assets/library_types.tsv, the one table of values, so a
+#               new kind of library is one new row (W86).
+# RUN-WIDE      --library and --molecule fill BLANK rows only (an empty token
+#               such as NA counts as blank); a value on a row wins. Both have
+#               no default anywhere: the user types them. The output says
+#               which came from the run (library_source, molecule_source =
+#               "run"), and a value that is not in the vocabulary stops the run.
+#
 # Usage:  screen_metadata.R <samplesheet.csv> <output.tsv>
+#             [--library-types assets/library_types.tsv] [--library <value>] [--molecule <value>]
 #*******************************************************************************
 
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) != 2) {
-  stop("Usage: screen_metadata.R <samplesheet.csv> <output.tsv>")
-}
+USAGE <- "Usage: screen_metadata.R <samplesheet.csv> <output.tsv> [--library-types <table.tsv>] [--library <value>] [--molecule <value>]"
+if (length(args) < 2) stop(USAGE)
 in_csv  <- args[1]
 out_tsv <- args[2]
+opts <- list(`--library-types` = "assets/library_types.tsv", `--library` = NA_character_, `--molecule` = NA_character_)
+rest <- args[-(1:2)]
+if (length(rest) %% 2 != 0 || !all(rest[seq(1, length(rest), 2)] %in% names(opts))) stop(USAGE)
+for (k in seq(1, length(rest), 2)) opts[[rest[k]]] <- rest[k + 1]
 
 
 # Helpers ----------------------------------------------------------------------
@@ -94,10 +107,15 @@ PLATFORM_SYNONYMS <- c(illumina = "illumina", ont = "ont", nanopore = "ont", pac
 TYPE_SYNONYMS     <- c(isolate = "isolate", metagenome = "metagenome",
                        amplicon = "amplicon", unknown = "unknown")
 MOLECULE_SYNONYMS <- c(dna = "dna", rna = "rna")
-# D93: every name for a methylation library reads as "bisulfite" (EM-seq and
-# PBAT included: the triage treats them alike, and nf-core/methylseq takes them).
-LIBRARY_SYNONYMS <- c(bisulfite = "bisulfite", bisulphite = "bisulfite", wgbs = "bisulfite", rrbs = "bisulfite",
-                      pbat = "bisulfite", "em-seq" = "bisulfite", emseq = "bisulfite", methylation = "bisulfite")
+# Library values come from the table (W86). D93: every name for a methylation
+# library reads as "bisulfite" (EM-seq and PBAT included: the triage treats
+# them alike, and nf-core/methylseq takes them): a synonym column of the table.
+if (!file.exists(opts[["--library-types"]])) stop("Library table not found: ", opts[["--library-types"]])
+lib_tab <- read.delim(opts[["--library-types"]], colClasses = "character", na.strings = "", quote = "")
+LIBRARY_SYNONYMS <- c(setNames(lib_tab$value, lib_tab$value),
+                      unlist(lapply(seq_len(nrow(lib_tab)), function(i)
+                        if (is.na(lib_tab$synonyms[i])) NULL else setNames(rep(lib_tab$value[i], length(strsplit(lib_tab$synonyms[i], ",")[[1]])),
+                                                                           strsplit(lib_tab$synonyms[i], ",")[[1]]))))
 
 
 # Read ---------------------------------------------------------------------------
@@ -121,6 +139,23 @@ add_flag <- function(rows, code, msg) {
     flags[[rows[k]]] <<- c(flags[[rows[k]]], paste0(code, ": ", msg[k]))
   }
 }
+
+# Run-wide settings: fill blank rows only, and keep the source (never silent).
+check_runwide <- function(value, synonyms, what) {
+  if (is.na(value)) return(NA_character_)
+  if (is.na(unname(synonyms[tolower(trimws(value))])))
+    stop(sprintf("--%s %s is not a value this pipeline knows (%s). Use one of: %s.", what, value,
+                 if (what == "library") "assets/library_types.tsv; use `other` for a library not listed" else "dna or rna",
+                 paste(unique(synonyms), collapse = ", ")))
+  trimws(value)
+}
+run_lib <- check_runwide(opts[["--library"]],  LIBRARY_SYNONYMS,  "library")
+run_mol <- check_runwide(opts[["--molecule"]], MOLECULE_SYNONYMS, "molecule")
+blank_cell <- function(x) is.na(x) | trimws(x) == "" | is_empty_token(x)
+library_source  <- ifelse(blank_cell(sheet$library),  "", "row")
+molecule_source <- ifelse(blank_cell(sheet$molecule), "", "row")
+if (!is.na(run_lib)) { fill <- blank_cell(sheet$library);  sheet$library[fill]  <- run_lib; library_source[fill]  <- "run" }
+if (!is.na(run_mol)) { fill <- blank_cell(sheet$molecule); sheet$molecule[fill] <- run_mol; molecule_source[fill] <- "run" }
 
 plat <- normalise_vocab(sheet$platform,    PLATFORM_SYNONYMS)
 type <- normalise_vocab(sheet$sample_type, TYPE_SYNONYMS)
@@ -247,6 +282,10 @@ out <- data.frame(
   declared_library_raw   = sheet$library[first],
   declared_library       = lib$value[first],
   library_tier           = lib$tier[first],
+  # W86: where a blank was filled from --library / --molecule ("run"), a value
+  # typed on the row ("row"), or nothing was declared ("").
+  library_source         = library_source[first],
+  molecule_source        = molecule_source[first],
   # D76: the organism the sample is meant to be, as an NCBI taxid (the
   # schema already checked it is a whole number or an empty token).
   declared_target        = ifelse(is.na(sheet$target_taxid) | is_empty_token(sheet$target_taxid), NA_character_,
