@@ -59,6 +59,9 @@ PHAGE_SPLIT <- c("U|0|unclassified" = 100000, "R1|10239|Viruses" = 900000,
 # D76: a human sample (human reads at species and genus level, a trace of E. coli).
 HUMAN <- c("U|0|unclassified" = 20000, "S|9606|Homo sapiens" = 950000, "G|9605|Homo" = 950000,
            "S|562|Escherichia coli" = 1000, "S|623|Shigella flexneri" = 0, "S|573|Klebsiella pneumoniae" = 0)
+# Review of 83dd0fa: almost nothing recognised, and most of that little is human.
+FEW_HUMAN <- c("U|0|unclassified" = 985000, "S|9606|Homo sapiens" = 12000, "G|9605|Homo" = 12000,
+               "S|562|Escherichia coli" = 1000, "S|623|Shigella flexneri" = 0, "S|573|Klebsiella pneumoniae" = 0)
 # Community species without any genus rows: D73 cannot run, so not high.
 META_NO_GENUS <- META[!startsWith(names(META), "G|")]
 
@@ -208,10 +211,46 @@ cases <- list(
   # D76: the target organism. Human declared as the target: host_fraction not
   # judged, and the sample is one organism.
   list(id = "HUMAN_DECLARED",      route = "illumina", start = 0.01, type = "isolate", target = "9606", screen = TRUE, kraken = HUMAN,
-       verdict = "PASS", check = c(host_fraction = "exempt", target_fraction = "info"), expect_type = "isolate high"),
+       verdict = "PASS", check = c(host_fraction = "exempt", target_fraction = "info"), expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
+  # W94: human data is out of scope: the type is not judged, whatever else is declared, and the code says why.
+  list(id = "HUMAN_GENUS_NOSCREEN", route = "illumina", start = 0.01, target = "9605", verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
+  list(id = "HUMAN_DECLARED_ATAC", route = "illumina", start = 0.01, type = "metagenome", library = "atac", target = "9606", verdict = "PASS",
+       expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
   # Human-dominated, nothing declared: human sample or swamped isolate? UNCERTAIN.
   list(id = "HUMAN_UNDECLARED",    route = "illumina", start = 0.01, screen = TRUE, kraken = HUMAN,
-       verdict = "UNCERTAIN", check = c(host_fraction = "exempt"), expect_type = "uncertain uncertain", expect_flag = "HOST_DOMINANT"),
+       verdict = "UNCERTAIN", check = c(host_fraction = "exempt"), expect_type = "uncertain uncertain", expect_flag = "HOST_DOMINANT", expect_code = "human_not_covered"),
+  # W94: found mostly human by Kraken2, whatever the library or molecule.
+  list(id = "MH_DNA", route = "illumina", start = 0.01, type = "isolate", molecule = "dna", screen = TRUE, kraken = HUMAN,
+       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_code = "human_not_covered", expect_flag = "HOST_DOMINANT"),
+  list(id = "MH_RNA", route = "illumina", start = 0.01, molecule = "rna", screen = TRUE, kraken = HUMAN,
+       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_code = "human_not_covered", expect_flag = "HOST_DOMINANT"),
+  list(id = "MH_SINGLE_CELL", route = "illumina", start = 0.01, library = "single_cell_rna", flags = "BARCODE_READ", screen = TRUE, kraken = HUMAN,
+       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_code = "human_not_covered", expect_flag = "HOST_DOMINANT"),
+  list(id = "MH_METHYL_DECLARED", route = "illumina", start = 0.01, library = "bisulfite", screen = TRUE, kraken = HUMAN,
+       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_code = "human_not_covered", expect_flag = "HOST_DOMINANT"),
+  list(id = "MH_METHYL_SEEN", route = "illumina", start = 0.01, flags = "BISULFITE", screen = TRUE, kraken = HUMAN,
+       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_code = "human_not_covered", expect_flag = "HOST_DOMINANT"),
+  list(id = "MH_META_SINGLE_CELL", route = "illumina", start = 0.01, type = "metagenome", library = "single_cell_rna", flags = "BARCODE_READ", screen = TRUE, kraken = HUMAN,
+       verdict = "PASS", expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
+  list(id = "MH_OTHER_TARGET", route = "illumina", start = 0.01, type = "isolate", target = "10090", screen = TRUE, kraken = HUMAN,
+       verdict = "FAIL", expect_type = "uncertain uncertain", expect_flag = "TARGET_NOT_SEEN"),
+  list(id = "MH_OTHER_TARGET_SEEN", route = "illumina", start = 0.01, type = "isolate", target = "10090", screen = TRUE,
+       kraken = c(HUMAN, "S|10090|Mus musculus" = 1000), verdict = "FAIL", expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
+  # A yeast RNA sample on a database without yeast: 98.7% unclassified is not "mostly human".
+  list(id = "FEW_UNSEEN_TARGET", route = "illumina", start = 0.01, molecule = "rna", target = "4932", screen = TRUE, kraken = FEW_HUMAN,
+       verdict = "WARN", hint = TRUE, expect_type = "uncertain uncertain", expect_flag = "TARGET_NOT_SEEN"),
+  list(id = "FEW_NO_TARGET", route = "illumina", start = 0.01, molecule = "rna", screen = TRUE, kraken = FEW_HUMAN,
+       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_flag = "HOST_DOMINANT", expect_code = "too_few_to_exclude_human"),
+  list(id = "MH_NEANDERTHAL", route = "illumina", start = 0.01, type = "isolate", target = "63221", screen = TRUE, kraken = HUMAN,
+       verdict = "PASS", expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
+  list(id = "MH_DENISOVAN", route = "illumina", start = 0.01, type = "isolate", target = "741158", screen = TRUE, kraken = HUMAN,
+       verdict = "PASS", expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
+  # User decision (relayed 2026-12-15): a mostly human 16S library stays allowed too.
+  list(id = "HOST_RICH_16S", route = "illumina", start = 0.3, type = "amplicon", library = "marker_gene", screen = TRUE, kraken = c(META, "S|9606|Homo sapiens" = 5000000),
+       verdict = "PASS", check = c(host_fraction = "exempt"), expect_type = "uncertain uncertain", expect_flag = "HOST_RICH", expect_code = "library_not_shotgun"),
+  list(id = "HOST_RICH_META", route = "illumina", start = 0.01, type = "metagenome", screen = TRUE, kraken = c(META, "S|9606|Homo sapiens" = 5000000),
+       verdict = "PASS", expect_type = "metagenome high", expect_flag = "HOST_RICH"),
   # A yeast the database cannot see: contamination not judged, cannot PASS.
   list(id = "TARGET_NOT_SEEN",     route = "illumina", start = 0.01, type = "isolate", target = "4932", screen = TRUE, kraken = MOSTLY_UNKNOWN,
        verdict = "WARN", check = c(off_target_fraction = "not_available"), expect_type = "uncertain uncertain", expect_flag = "TARGET_NOT_SEEN"),
@@ -489,8 +528,8 @@ old_src <- if (nzchar(Sys.getenv("OLD_REPORT")) && file.exists(Sys.getenv("OLD_R
            error = function(e) character(0))
 if (length(old_src) > 100 && is.null(attr(old_src, "status"))) {
   old_script <- file.path(tmp, "triage_report_old.R"); writeLines(old_src, old_script)
-  unchanged <- vapply(cases, function(cs) !startsWith(cs$id, "LIB_") || cs$id %in%
-                        c("LIB_SHOTGUN_META", "LIB_BISULFITE_DECLARED", "LIB_RUNWIDE", "LIB_ROW", "LIB_SHOTGUN_AMPLICON_RNA"), TRUE)
+  unchanged <- vapply(cases, function(cs) !isTRUE(cs$target %in% c("9606", "9605")) && !isTRUE(cs$expect_code %in% c("human_not_covered", "too_few_to_exclude_human")) && !identical(cs$expect_flag, "HOST_RICH") && (!startsWith(cs$id, "LIB_") || cs$id %in%
+                        c("LIB_SHOTGUN_META", "LIB_BISULFITE_DECLARED", "LIB_RUNWIDE", "LIB_ROW", "LIB_SHOTGUN_AMPLICON_RNA")), TRUE)
   ids <- vapply(cases[unchanged], `[[`, "", "id")
   old_s <- old_m <- NULL
   for (d in run_dirs) {
@@ -528,6 +567,15 @@ gate2_status <- run_report(gate2)
 res <- rbind(res, data.frame(case = "GATE_MISSING_KRAKEN2", got = sprintf("exit %d", gate2_status),
                              expected = "non-zero exit", result = if (gate2_status != 0) "PASS" else "FAIL"))
 
+# The messages themselves (review of 83dd0fa).
+reason_of <- function(id, col) { v <- summ[[col]][summ$sample == id]; if (length(v) && !is.na(v[1])) v[1] else "" }
+msg <- function(case, ok) data.frame(case = case, got = as.character(ok), expected = "TRUE", result = if (isTRUE(ok)) "PASS" else "FAIL")
+res <- rbind(res,
+  msg("MSG_HOST_DOMINANT_not_to_say_which", !grepl("to say which", reason_of("MH_DNA", "verdict_reason")) && grepl("No analysis is suggested", reason_of("MH_DNA", "verdict_reason"))),
+  msg("MSG_FEW_says_too_few", grepl("too few to tell whether this sample is human", reason_of("FEW_NO_TARGET", "verdict_reason")) && grepl("fuller database|database that holds", reason_of("FEW_NO_TARGET", "type_reason")) &&
+        !grepl("found mostly|a human sample", reason_of("FEW_NO_TARGET", "verdict_reason"))),
+  msg("MSG_HOST_RICH_16S_sentence", grepl("[0-9]+% of classified reads are human\\. Remove human reads before analysis\\.", reason_of("HOST_RICH_16S", "type_reason"))),
+  msg("MSG_HOST_RICH_sentence", grepl("[0-9]+% of classified reads are human\\. Remove human reads before analysis\\.", reason_of("HOST_RICH_META", "type_reason"))))
 print(res, row.names = FALSE, right = FALSE)
 n_fail <- sum(res$result == "FAIL")
 cat(sprintf("\n%d / %d cases as expected\n", nrow(res) - n_fail, nrow(res)))

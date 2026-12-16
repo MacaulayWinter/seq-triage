@@ -189,6 +189,15 @@ BACTERIA_TAXID   <- "2"
 # are at least half human is either a human sample or one swamped by human
 # DNA; the reads cannot say which, so it is UNCERTAIN until target_taxid says.
 HOST_DOMINANT_SHARE <- 0.50
+# Homo sapiens, the genus, and the two subspecies with their own taxids
+# (neanderthalensis 63221, Denisovan 741158): all declare a human sample.
+HUMAN_SUBSPECIES <- c("63221", "741158")
+HUMAN_TAXIDS <- c(HOST_TAXID, HOST_GENUS_TAXID, HUMAN_SUBSPECIES)
+# PROVISIONAL (approved by the user 2026-12-15, register W96; not validated): below this share of
+# all reads classified, "half of the classified reads are human" is not evidence
+# that the sample is human. A human sample on a database holding the human genome
+# classifies far more than this; an organism the database lacks classifies less.
+MIN_CLASSIFIED_FOR_HUMAN <- 0.50
 VIRUS_TAXID <- "10239"          # Viruses (domain)
 MIN_SPECIES_READS <- 10         # below this, no species-level estimate (as Bracken)
 # A species counts towards off-target only at >= 1% of species-level reads
@@ -230,7 +239,9 @@ contamination <- function(rows, route, target = NA_character_) {
               off_target_fraction = NA_real_, dominant_species = NA_character_, top_species = NA_character_)
   clade <- function(id) sum(k$n[k$taxid == id])
   has_target <- !is.na(target) && nzchar(target)
-  human_target <- has_target && target %in% c(HOST_TAXID, HOST_GENUS_TAXID)
+  if (has_target && target %in% HUMAN_SUBSPECIES) target <- HOST_TAXID   # databases count them as sapiens
+  human_target <- has_target && target %in% HUMAN_TAXIDS
+  out$classified_share   <- if (total > 0) classified / total else NA_real_
   out$human_share        <- if (classified > 0) clade(HOST_TAXID) / classified else NA_real_
   out$bacterial_fraction <- if (classified > 0) clade(BACTERIA_TAXID) / classified else NA_real_
   out$target_fraction    <- if (has_target && classified > 0) clade(target) / classified else NA_real_
@@ -320,7 +331,7 @@ judge_sample <- function(s) {
     }
     contam <- contamination(rows, route, s$declared_target)
   }
-  human_target <- s$declared_target %in% c(HOST_TAXID, HOST_GENUS_TAXID)
+  human_target <- s$declared_target %in% HUMAN_TAXIDS
 
   applies <- which(vapply(strsplit(guide$applies_to, ","), function(a) tag %in% a, TRUE) &
                    (SCREEN_ON | guide$source_tool != SCREEN_TOOL) & guide$source_tool != "computed" &
@@ -631,6 +642,48 @@ for (i in which(override)) {
 # Declared bisulfite keeps its text, type and code exactly as before (D93; its
 # code was already empty, so seq-resistome already leaves it out).
 d$type_code[override] <- "library_not_shotgun"
+# W94: the suite is for microbial data only. A declared human target is still
+# recognised and QC'd, but its type is not judged and recommend.R refuses it.
+human_declared <- !is.na(d$declared_target) & d$declared_target %in% HUMAN_TAXIDS
+d$type_reason[human_declared] <- sprintf("Declared human (target_taxid %s): no suitable analysis set up: this suite covers microbial data only.", d$declared_target[human_declared])
+d$detected_type[human_declared] <- "uncertain"; d$type_confidence[human_declared] <- "uncertain"
+d$type_code[human_declared] <- "human_not_covered"
+# W94: found mostly human by Kraken2 (at least half the classified reads),
+# whatever the library or molecule. Three cases are not "found mostly human":
+# a declared metagenome (with no other library) or marker gene, and no
+# single-cell or bisulfite signal (host-rich microbial data: kept, flagged, told
+# to remove the reads); a
+# declared non-human target the database did not see (the reads it did
+# recognise say nothing about the sample); and a sample with too few reads
+# recognised to tell (no suggestion, but not called human).
+add_flag_d <- function(i, f) d$detection_flags[i] <<- if (is.na(d$detection_flags[i])) f else paste0(d$detection_flags[i], ",", f)
+if (SCREEN_ON) for (i in which(!human_declared & d$route %in% QC_ROUTES)) {
+  co <- contamination(qc[qc$sample == d$sample[i], ], d$route[i], d$declared_target[i])
+  if (is.na(co$human_share) || co$human_share < HOST_DOMINANT_SHARE) next
+  marker <- d$declared_library[i] %in% "marker_gene"
+  if ((marker || (d$declared_type[i] %in% "metagenome" && d$declared_library[i] %in% c(NA, "", "shotgun"))) &&
+      !grepl("BISULFITE|BARCODE_READ", d$detection_flags[i])) {
+    add_flag_d(i, "HOST_RICH")
+    # A metagenome's host share is never judged (metric guide); a mostly human
+    # marker-gene sample must not FAIL on it either.
+    if (marker) {
+      h <- metrics$sample == d$sample[i] & metrics$metric == "host_fraction" & metrics$result %in% c("PASS", "WARN", "FAIL")
+      metrics$result[h] <- "exempt"
+      metrics$note[h]   <- "not judged: marker-gene library; remove human reads before analysis"
+    }
+    d$type_reason[i] <- paste(d$type_reason[i], sprintf("%.0f%% of classified reads are human. Remove human reads before analysis.", 100 * co$human_share))
+    next
+  }
+  if (!is.na(d$declared_target[i]) && !co$target_seen) next
+  if (co$classified_share < MIN_CLASSIFIED_FOR_HUMAN) {
+    d$type_reason[i] <- sprintf("Kraken2 recognised only %.1f%% of reads: too few to tell whether this sample is human. Declare target_taxid, or use a database that holds the organism.", 100 * co$classified_share)
+    d$type_code[i] <- "too_few_to_exclude_human"
+  } else {
+    d$type_reason[i] <- sprintf("%.0f%% of classified reads are human (Kraken2): no suitable analysis set up: this suite covers microbial data only.", 100 * co$human_share)
+    d$type_code[i] <- "human_not_covered"
+  }
+  d$detected_type[i] <- "uncertain"; d$type_confidence[i] <- "uncertain"
+}
 
 
 # 3b'. Genome size and depth of coverage (D80) -------------------------------------
@@ -701,7 +754,6 @@ if (!is.na(gi_k) && !is.na(gi_g)) for (i in seq_len(nrow(d))) {
 #               human-dominated sample (not declared a metagenome) is not
 #               judged on host_fraction and cannot PASS or WARN: UNCERTAIN,
 #               declare the target (a FAIL from another metric still stands).
-add_flag_d <- function(i, f) d$detection_flags[i] <<- if (is.na(d$detection_flags[i])) f else paste0(d$detection_flags[i], ",", f)
 host_dominant <- rep(FALSE, nrow(d))
 if (SCREEN_ON) for (i in seq_len(nrow(d))) {
   if (!d$route[i] %in% QC_ROUTES) next
@@ -717,14 +769,16 @@ if (SCREEN_ON) for (i in seq_len(nrow(d))) {
     if (d$ceiling[i] == "PASS") d$ceiling[i] <- "WARN"
     d$verdict_reason[i] <- paste(d$verdict_reason[i], sprintf(
       "The declared target (taxid %s) is not the most common species; the most common is %s. Review this sample.", t, co$dominant_species))
-  } else if (is.na(t) && !d$declared_type[i] %in% "metagenome" && !is.na(co$human_share) && co$human_share >= HOST_DOMINANT_SHARE) {
+  } else if (is.na(t) && !d$declared_type[i] %in% "metagenome" && !grepl("HOST_RICH", d$detection_flags[i]) && !is.na(co$human_share) && co$human_share >= HOST_DOMINANT_SHARE) {
     add_flag_d(i, "HOST_DOMINANT")
     host_dominant[i] <- TRUE
     h <- metrics$sample == d$sample[i] & metrics$metric == "host_fraction" & metrics$result %in% c("PASS", "WARN", "FAIL")
     metrics$result[h] <- "exempt"
     metrics$note[h]   <- "not judged: human-dominated sample with no target_taxid declared"
-    d$verdict_reason[i] <- paste(d$verdict_reason[i], sprintf(
-      "%.0f%% of classified reads are human and no target_taxid is declared: either a human sample or one heavily contaminated with human DNA. Declare target_taxid (9606 if it is human) to say which.", 100 * co$human_share))
+    d$verdict_reason[i] <- paste(d$verdict_reason[i], if (co$classified_share < MIN_CLASSIFIED_FOR_HUMAN) sprintf(
+      "%.0f%% of the reads Kraken2 recognised are human, but it recognised only %.1f%% of reads: too few to tell whether this sample is human. Declare target_taxid, or use a database that holds the organism.",
+      100 * co$human_share, 100 * co$classified_share) else sprintf(
+      "%.0f%% of classified reads are human and no target_taxid is declared: a human sample, or one swamped by human DNA. No analysis is suggested for it. If it is a microbial sample, remove the human reads and run triage again; a host-rich microbial community can be declared sample_type = metagenome.", 100 * co$human_share))
   }
 }
 
