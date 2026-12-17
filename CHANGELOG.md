@@ -8,20 +8,24 @@ All notable changes to seq-triage. Versions follow
 
 ### Removed
 
-- Analysis of human data: the suite covers microbial applications only for now
-  (register W94). A declared human sample (`target_taxid` 9606 or 9605), or one
-  the Kraken2 screen finds mostly human, gets
-  "no suitable analysis set up: this suite covers microbial data only", sample
-  type `uncertain` and `type_code = human_not_covered`. The nf-core/sarek rule,
-  its samplesheet writer and the germline and somatic variant-calling menu rows
-  are gone, and a declared human RNA sample is no longer sent to nf-core/rnaseq.
-  A declared metagenome or marker-gene library that is mostly human is kept, at most `possible`, and
-  told to remove the human reads first. When Kraken2 recognised under half of all
-  reads (provisional), the sample gets no suggestion but is not called human
-  (`too_few_to_exclude_human`); a declared non-human target that was not seen is
-  not judged by the human share. QC, verdicts and host-read measurement are
-  unchanged. Without a declaration or
-  a Kraken2 database, triage cannot know a sample is human.
+- Analysis of human data: the suite is for microbial applications only for now
+  (register W94). A declared human sample (`target_taxid` 9606, 9605, 63221 or
+  741158) gets "no suitable analysis set up: this suite covers microbial data
+  only", sample type `uncertain` and `type_code = human_not_covered`. The
+  nf-core/sarek rule, its samplesheet writer and the germline and somatic
+  variant-calling menu rows are gone, and a declared human RNA sample is no
+  longer sent to nf-core/rnaseq. Nothing is refused because of what the reads
+  contain (17 Dec: an earlier version refused samples Kraken2 found mostly
+  human; that, `too_few_to_exclude_human` and the 50% classification limit were
+  removed). A mostly human sample with no declared target stays UNCERTAIN
+  (`HOST_DOMINANT`), with new text: it may be a human sample, a microbial sample
+  with many human reads, or an organism the database does not hold. A declared
+  metagenome or marker-gene library that is mostly human is kept, at most
+  `possible`, and told to remove the human reads first (`HOST_RICH`).
+  `host_fraction` is shown but never judged for a declared `marker_gene` sample,
+  as for metagenomes (a 16S sample with 41% human reads used to FAIL on it). The
+  README states the intended use, and the report carries one line saying so.
+  Triage cannot reliably recognise human samples.
 
 ### Added
 

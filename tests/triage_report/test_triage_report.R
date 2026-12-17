@@ -219,36 +219,40 @@ cases <- list(
        expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
   # Human-dominated, nothing declared: human sample or swamped isolate? UNCERTAIN.
   list(id = "HUMAN_UNDECLARED",    route = "illumina", start = 0.01, screen = TRUE, kraken = HUMAN,
-       verdict = "UNCERTAIN", check = c(host_fraction = "exempt"), expect_type = "uncertain uncertain", expect_flag = "HOST_DOMINANT", expect_code = "human_not_covered"),
-  # W94: found mostly human by Kraken2, whatever the library or molecule.
-  list(id = "MH_DNA", route = "illumina", start = 0.01, type = "isolate", molecule = "dna", screen = TRUE, kraken = HUMAN,
-       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_code = "human_not_covered", expect_flag = "HOST_DOMINANT"),
-  list(id = "MH_RNA", route = "illumina", start = 0.01, molecule = "rna", screen = TRUE, kraken = HUMAN,
-       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_code = "human_not_covered", expect_flag = "HOST_DOMINANT"),
-  list(id = "MH_SINGLE_CELL", route = "illumina", start = 0.01, library = "single_cell_rna", flags = "BARCODE_READ", screen = TRUE, kraken = HUMAN,
-       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_code = "human_not_covered", expect_flag = "HOST_DOMINANT"),
-  list(id = "MH_METHYL_DECLARED", route = "illumina", start = 0.01, library = "bisulfite", screen = TRUE, kraken = HUMAN,
-       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_code = "human_not_covered", expect_flag = "HOST_DOMINANT"),
-  list(id = "MH_METHYL_SEEN", route = "illumina", start = 0.01, flags = "BISULFITE", screen = TRUE, kraken = HUMAN,
-       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_code = "human_not_covered", expect_flag = "HOST_DOMINANT"),
-  list(id = "MH_META_SINGLE_CELL", route = "illumina", start = 0.01, type = "metagenome", library = "single_cell_rna", flags = "BARCODE_READ", screen = TRUE, kraken = HUMAN,
-       verdict = "PASS", expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
-  list(id = "MH_OTHER_TARGET", route = "illumina", start = 0.01, type = "isolate", target = "10090", screen = TRUE, kraken = HUMAN,
+       verdict = "UNCERTAIN", check = c(host_fraction = "exempt"), expect_type = "uncertain uncertain", expect_flag = "HOST_DOMINANT"),
+  # User decision 17 Dec: no refusal is inferred from the reads. A mostly human
+  # sample without a declaration only gets HOST_DOMINANT (UNCERTAIN), whatever the library.
+  list(id = "UNDECL_DNA", route = "illumina", start = 0.01, type = "isolate", molecule = "dna", screen = TRUE, kraken = HUMAN,
+       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_flag = "HOST_DOMINANT"),
+  list(id = "UNDECL_RNA", route = "illumina", start = 0.01, molecule = "rna", screen = TRUE, kraken = HUMAN,
+       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_flag = "HOST_DOMINANT"),
+  list(id = "UNDECL_SINGLE_CELL", route = "illumina", start = 0.01, library = "single_cell_rna", flags = "BARCODE_READ", screen = TRUE, kraken = HUMAN,
+       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_flag = "HOST_DOMINANT", expect_code = "library_not_shotgun"),
+  list(id = "UNDECL_METHYL_DECLARED", route = "illumina", start = 0.01, library = "bisulfite", screen = TRUE, kraken = HUMAN,
+       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_flag = "HOST_DOMINANT"),
+  list(id = "UNDECL_METHYL_SEEN", route = "illumina", start = 0.01, flags = "BISULFITE", screen = TRUE, kraken = HUMAN,
+       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_flag = "HOST_DOMINANT"),
+  list(id = "UNDECL_META_SINGLE_CELL", route = "illumina", start = 0.01, type = "metagenome", library = "single_cell_rna", flags = "BARCODE_READ", screen = TRUE, kraken = HUMAN,
+       verdict = "PASS", expect_type = "uncertain uncertain", expect_code = "library_not_shotgun"),
+  list(id = "UNDECL_OTHER_TARGET", route = "illumina", start = 0.01, type = "isolate", target = "10090", screen = TRUE, kraken = HUMAN,
        verdict = "FAIL", expect_type = "uncertain uncertain", expect_flag = "TARGET_NOT_SEEN"),
-  list(id = "MH_OTHER_TARGET_SEEN", route = "illumina", start = 0.01, type = "isolate", target = "10090", screen = TRUE,
-       kraken = c(HUMAN, "S|10090|Mus musculus" = 1000), verdict = "FAIL", expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
   # A yeast RNA sample on a database without yeast: 98.7% unclassified is not "mostly human".
   list(id = "FEW_UNSEEN_TARGET", route = "illumina", start = 0.01, molecule = "rna", target = "4932", screen = TRUE, kraken = FEW_HUMAN,
        verdict = "WARN", hint = TRUE, expect_type = "uncertain uncertain", expect_flag = "TARGET_NOT_SEEN"),
-  list(id = "FEW_NO_TARGET", route = "illumina", start = 0.01, molecule = "rna", screen = TRUE, kraken = FEW_HUMAN,
-       verdict = "UNCERTAIN", expect_type = "uncertain uncertain", expect_flag = "HOST_DOMINANT", expect_code = "too_few_to_exclude_human"),
-  list(id = "MH_NEANDERTHAL", route = "illumina", start = 0.01, type = "isolate", target = "63221", screen = TRUE, kraken = HUMAN,
+  list(id = "HUMAN_NEANDERTHAL", route = "illumina", start = 0.01, type = "isolate", target = "63221", screen = TRUE, kraken = HUMAN,
        verdict = "PASS", expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
-  list(id = "MH_DENISOVAN", route = "illumina", start = 0.01, type = "isolate", target = "741158", screen = TRUE, kraken = HUMAN,
+  list(id = "HUMAN_DENISOVAN", route = "illumina", start = 0.01, type = "isolate", target = "741158", screen = TRUE, kraken = HUMAN,
        verdict = "PASS", expect_type = "uncertain uncertain", expect_code = "human_not_covered"),
   # User decision (relayed 2026-12-15): a mostly human 16S library stays allowed too.
   list(id = "HOST_RICH_16S", route = "illumina", start = 0.3, type = "amplicon", library = "marker_gene", screen = TRUE, kraken = c(META, "S|9606|Homo sapiens" = 5000000),
        verdict = "PASS", check = c(host_fraction = "exempt"), expect_type = "uncertain uncertain", expect_flag = "HOST_RICH", expect_code = "library_not_shotgun"),
+  # 17 Dec: host_fraction is shown but never judged for a declared marker_gene sample, as for
+  # a metagenome, at ANY human share (a 16S sample with 41% human reads used to FAIL on it).
+  list(id = "MARKER_41", route = "illumina", start = 0.3, type = "amplicon", library = "marker_gene", screen = TRUE, kraken = c(META, "S|9606|Homo sapiens" = 500000),
+       verdict = "PASS", check = c(host_fraction = "exempt"), expect_type = "uncertain uncertain", expect_code = "library_not_shotgun"),
+  # control: the same reads declared amplicon only (no library) are still judged
+  list(id = "AMPLICON_41_CONTROL", route = "illumina", start = 0.3, type = "amplicon", screen = TRUE, kraken = c(META, "S|9606|Homo sapiens" = 500000),
+       verdict = "FAIL", check = c(host_fraction = "FAIL"), expect_type = "amplicon high"),
   list(id = "HOST_RICH_META", route = "illumina", start = 0.01, type = "metagenome", screen = TRUE, kraken = c(META, "S|9606|Homo sapiens" = 5000000),
        verdict = "PASS", expect_type = "metagenome high", expect_flag = "HOST_RICH"),
   # A yeast the database cannot see: contamination not judged, cannot PASS.
@@ -453,9 +457,9 @@ build <- function(cases, dir) {
   write_tsv(do.call(rbind, qc),      file.path(dir, "qc.tsv"))
 }
 
-run_report <- function(dir, script = "bin/triage_report.R", prefix = "out") {
+run_report <- function(dir, script = "bin/triage_report.R", prefix = "out", guide = "assets/metric_guide.tsv") {
   system2("Rscript", c("--vanilla", script, file.path(dir, "screen.tsv"), file.path(dir, "samples.tsv"),
-                       "assets/metric_guide.tsv", file.path(dir, "qc.tsv"), "assets/species_groups.tsv", file.path(dir, prefix),
+                       guide, file.path(dir, "qc.tsv"), "assets/species_groups.tsv", file.path(dir, prefix),
                        "assets/species_genome_size.tsv"),
           stdout = FALSE, stderr = FALSE)
 }
@@ -528,12 +532,14 @@ old_src <- if (nzchar(Sys.getenv("OLD_REPORT")) && file.exists(Sys.getenv("OLD_R
            error = function(e) character(0))
 if (length(old_src) > 100 && is.null(attr(old_src, "status"))) {
   old_script <- file.path(tmp, "triage_report_old.R"); writeLines(old_src, old_script)
-  unchanged <- vapply(cases, function(cs) !isTRUE(cs$target %in% c("9606", "9605")) && !isTRUE(cs$expect_code %in% c("human_not_covered", "too_few_to_exclude_human")) && !identical(cs$expect_flag, "HOST_RICH") && (!startsWith(cs$id, "LIB_") || cs$id %in%
+  # The old script knows nothing of a library name in exempt_types (marker_gene, 17 Dec), so it gets the guide as it was.
+  old_guide <- file.path(tmp, "metric_guide_old.tsv"); writeLines(sub("\tmetagenome,marker_gene\t", "\tmetagenome\t", readLines("assets/metric_guide.tsv")), old_guide)
+  unchanged <- vapply(cases, function(cs) !startsWith(cs$id, "UNDECL_") && !isTRUE(cs$target %in% c("9606", "9605")) && !isTRUE(cs$expect_code %in% "human_not_covered") && !identical(cs$expect_flag, "HOST_RICH") && !identical(cs$expect_flag, "HOST_DOMINANT") && !identical(cs$library, "marker_gene") && (!startsWith(cs$id, "LIB_") || cs$id %in%
                         c("LIB_SHOTGUN_META", "LIB_BISULFITE_DECLARED", "LIB_RUNWIDE", "LIB_ROW", "LIB_SHOTGUN_AMPLICON_RNA")), TRUE)
   ids <- vapply(cases[unchanged], `[[`, "", "id")
   old_s <- old_m <- NULL
   for (d in run_dirs) {
-    if (run_report(d, script = old_script, prefix = "old") != 0) stop("the old report script failed on the new inputs")
+    if (run_report(d, script = old_script, prefix = "old", guide = old_guide) != 0) stop("the old report script failed on the new inputs")
     old_s <- rbind(old_s, read.delim(file.path(d, "old_summary.tsv"), colClasses = "character", na.strings = ""))
     old_m <- rbind(old_m, read.delim(file.path(d, "old_metrics.tsv"), colClasses = "character", na.strings = ""))
   }
@@ -571,11 +577,12 @@ res <- rbind(res, data.frame(case = "GATE_MISSING_KRAKEN2", got = sprintf("exit 
 reason_of <- function(id, col) { v <- summ[[col]][summ$sample == id]; if (length(v) && !is.na(v[1])) v[1] else "" }
 msg <- function(case, ok) data.frame(case = case, got = as.character(ok), expected = "TRUE", result = if (isTRUE(ok)) "PASS" else "FAIL")
 res <- rbind(res,
-  msg("MSG_HOST_DOMINANT_not_to_say_which", !grepl("to say which", reason_of("MH_DNA", "verdict_reason")) && grepl("No analysis is suggested", reason_of("MH_DNA", "verdict_reason"))),
-  msg("MSG_FEW_says_too_few", grepl("too few to tell whether this sample is human", reason_of("FEW_NO_TARGET", "verdict_reason")) && grepl("fuller database|database that holds", reason_of("FEW_NO_TARGET", "type_reason")) &&
-        !grepl("found mostly|a human sample", reason_of("FEW_NO_TARGET", "verdict_reason"))),
+  msg("MSG_HOST_DOMINANT_text", grepl("Most recognised reads are human. This may be a human sample, a microbial sample with many human reads, or an organism the database does not hold.", reason_of("UNDECL_DNA", "verdict_reason"), fixed = TRUE) &&
+        !grepl("No analysis is suggested|to say which|too few", reason_of("UNDECL_DNA", "verdict_reason"))),
   msg("MSG_HOST_RICH_16S_sentence", grepl("[0-9]+% of classified reads are human\\. Remove human reads before analysis\\.", reason_of("HOST_RICH_16S", "type_reason"))),
   msg("MSG_HOST_RICH_sentence", grepl("[0-9]+% of classified reads are human\\. Remove human reads before analysis\\.", reason_of("HOST_RICH_META", "type_reason"))))
+md_head <- readLines(file.path(run_dirs[1], "out_summary.md"))
+res <- rbind(res, msg("MD_intended_use_line", any(grepl("Intended use: microbial sequencing data.", md_head, fixed = TRUE)) && any(grepl("cannot reliably recognise human samples", md_head, fixed = TRUE))))
 print(res, row.names = FALSE, right = FALSE)
 n_fail <- sum(res$result == "FAIL")
 cat(sprintf("\n%d / %d cases as expected\n", nrow(res) - n_fail, nrow(res)))
