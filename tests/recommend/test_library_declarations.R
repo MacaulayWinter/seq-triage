@@ -79,15 +79,8 @@ for (l in ALL_LIB) for (m in c("", "dna", "rna")) {
   id <- sprintf("HU_%s_%s", if (nzchar(l)) l else "blank", if (nzchar(m)) m else "blank")
   case(id, library = l, molecule = m, target = "9606", dominant = HUMAN, depth = "30.0x", bac = "0.10%"); hid <- c(hid, id)
 }
-# found mostly human by Kraken2 (the report's type_code), nothing or a non-human target declared
-for (k in list(list("MHR_DNA", molecule = "dna"), list("MHR_RNA", molecule = "rna", library = "shotgun"), list("MHR_SC", library = "single_cell_rna", flags = "BARCODE_READ"),
-               list("MHR_METHYL", library = "bisulfite"), list("MHR_METHYL_SEEN", library = "", flags = "BISULFITE"), list("MHR_MOUSE", target = "10090", verdict = "WARN"))) {
-  do.call(case, c(k[1], modifyList(list(code = "human_not_covered", dominant = HUMAN, bac = "0.10%", depth = "", decl_type = "", det_type = "uncertain", conf = "uncertain"), k[-1]))); hid <- c(hid, k[[1]])
-}
-for (t in c("63221", "741158")) { id <- paste0("HU_SUB_", t); case(id, target = t, dominant = HUMAN, bac = "0.10%"); hid <- c(hid, id) }
-# almost nothing recognised: no suggestion, but not called human
-case("FEW_RNA", code = "too_few_to_exclude_human", molecule = "rna", dominant = HUMAN, bac = "", depth = "", flags = "HOST_DOMINANT", verdict = "UNCERTAIN")
-case("FEW_METHYL", code = "too_few_to_exclude_human", library = "bisulfite", dominant = HUMAN, bac = "", depth = "", flags = "HOST_DOMINANT")
+# a human-dominated sample nobody declared: HOST_DOMINANT makes the verdict UNCERTAIN, so nothing is suggested (17 Dec: no inferred refusal)
+case("HD_UNDECLARED", verdict = "UNCERTAIN", flags = "HOST_DOMINANT", dominant = HUMAN, bac = "0.10%", depth = "", decl_type = "", det_type = "uncertain", conf = "uncertain")
 # a declared metagenome that is mostly human: kept, capped, and told so
 HOST_SAY <- "95% of classified reads are human. Remove human reads before analysis."
 case("HR_META", decl_type = "metagenome", det_type = "metagenome", flags = "HOST_RICH", why_type = paste("Declared metagenome.", HOST_SAY), dominant = "Bacteroides uniformis (20.0%)", depth = "", bac = "")
@@ -283,8 +276,7 @@ chk("HUMAN_no_sarek_anywhere", any(grepl("sarek", c(rec$pipeline, menu$pipeline,
 chk("HUMAN_failed_verdict_also_said", grepl("Triage verdict: FAIL", why("HU_FAILED")), TRUE)
 tsv <- read.delim("assets/downstream_pipelines.tsv", colClasses = "character")
 chk("RULES_no_sarek_no_human_target", any(tsv$pipeline == "sarek" | tsv$target == "human"), FALSE)
-chk("FEW_no_suggestion_and_says_why", all(vapply(c("FEW_RNA", "FEW_METHYL"), function(i) pl(i) == "none" && grepl("Too few reads were recognised", why(i)) && !grepl("Found mostly human", why(i)) &&
-      sum(menu$sample == i) == 1 && menu$status[menu$sample == i] == "not now" && menu$reason[menu$sample == i] == why(i), TRUE)), TRUE)
+chk("HD_UNDECLARED_not_called_human_and_no_suggestion", c(pl("HD_UNDECLARED"), grepl("Verdict is UNCERTAIN", why("HD_UNDECLARED")), !grepl("microbial data only", why("HD_UNDECLARED")), sum(menu$sample == "HD_UNDECLARED")), c("none", TRUE, TRUE, 1))
 chk("HOST_META_still_taxprofiler", pl("HR_META"), "nf-core/taxprofiler")
 chk("HOST_META_reason_says_remove", grepl(HOST_SAY, why("HR_META"), fixed = TRUE), TRUE)
 chk("HOST_META_nothing_ready", any(sts("HR_META") == "ready"), FALSE)
